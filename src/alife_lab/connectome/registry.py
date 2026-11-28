@@ -26,6 +26,8 @@ from alife_lab.core.hashing import canonical_json, sha256_file
 ALLOWED_SUFFIXES: tuple[str, ...] = (
     ".parquet",
     ".feather",
+    ".h5",
+    ".npy",
     ".csv",
     ".tsv",
     ".txt",
@@ -416,6 +418,152 @@ CIONA_LARVA_SPEC = DatasetSpec(
     ),
 )
 
+_MICRONS_ZENODO = "https://zenodo.org/records/16744240/files"
+_MICRONS_BOSS_CELLS = (
+    "https://bossdb-open-data.s3.amazonaws.com/iarpa_microns/minnie/minnie65/cell_types"
+)
+_MICRONS_BOSS_DT = "https://bossdb-open-data.s3.amazonaws.com/iarpa_microns/minnie/functional_data/digital_twin_properties/v2"
+
+MICRONS_MM3_SPEC = DatasetSpec(
+    dataset_id="microns_mm3",
+    species="mus_musculus_visual_cortex_mm3",
+    version="minnie65_v1412_dt_v2",
+    citation=(
+        "MICrONS Consortium et al. (2025) Nature 640:435-447 "
+        "'Functional connectomics spanning multiple areas of mouse visual cortex'; "
+        "Wang et al. (2025) Nature; Ding, Fahey, Papadopoulos et al. (2025) Nature; "
+        "Reimann (2025) Zenodo DOI 10.5281/zenodo.16744240 (v1412 connectome & control)."
+    ),
+    licence_note=(
+        "Personal/academic research use (data not redistributed in Git; "
+        "stored under .alife/datasets/microns_mm3/). CC-BY 4.0 (Zenodo 16744240 / BossDB). "
+        "Pure HDF5/CSV/NPY tabular & array tables only (zero pickles)."
+    ),
+    files=(
+        DatasetFileSpec(
+            filename="microns_mm3_connectome_v1412.h5",
+            url=f"{_MICRONS_ZENODO}/microns_mm3_connectome_v1412.h5?download=1",
+            sha256="5723f4bfa0fcec26c0bf33a8a9123150de98d6a927a959da1ad6cb52b41861db",
+            size_bytes=760_968_389,
+            source_label="Zenodo 16744240 (MICrONS v1412)",
+            licence_note="CC-BY 4.0",
+        ),
+        DatasetFileSpec(
+            filename="microns_mm3_v1412_distance_dependent_control.h5",
+            url=f"{_MICRONS_ZENODO}/microns_mm3_v1412_distance_dependent_control.h5?download=1",
+            sha256="6ab295f43c782791a5d9fc5368b34b19228ce492fe5dc8f37eb623dc6b4a7365",
+            size_bytes=103_124_028,
+            source_label="Zenodo 16744240 (MICrONS v1412 distance control)",
+            licence_note="CC-BY 4.0",
+        ),
+        DatasetFileSpec(
+            filename="allen_soma_ei_class_model_v1.csv",
+            url=f"{_MICRONS_BOSS_CELLS}/allen_soma_ei_class_model_v1.csv",
+            sha256="0d5114cea032a5fd27fa098a15e7481d759513914a83d0f8bf5703e6b6cea4ce",
+            size_bytes=4_400_727,
+            source_label="BossDB MICrONS minnie65 cell_types",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="allen_visp_column_soma_coarse_types_v1.csv",
+            url=f"{_MICRONS_BOSS_CELLS}/allen_visp_column_soma_coarse_types_v1.csv",
+            sha256="4afd12cee608e20db52019da38d2c1fb739d7decb68a51056c5c8e847bf77c63",
+            size_bytes=129_868,
+            source_label="BossDB MICrONS minnie65 cell_types",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="nucleus_neuron_svm.csv",
+            url=f"{_MICRONS_BOSS_CELLS}/nucleus_neuron_svm.csv",
+            sha256="e54596dd4f346094f36a684578dd4b1b375330c1845042cc3726873033aeaa1a",
+            size_bytes=13_439_975,
+            source_label="BossDB MICrONS minnie65 cell_types",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="dt_anatomy_units.csv",
+            url=f"{_MICRONS_BOSS_DT}/anatomy/units.csv",
+            sha256="ed808c8c4237ec17ec36c40f9f79a85e2c6cf291583844ed8f3cb23fb3dd6de8",
+            size_bytes=3_641_333,
+            source_label="BossDB MICrONS digital_twin_properties v2",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="dt_ori_dir_tuning_units.csv",
+            url=f"{_MICRONS_BOSS_DT}/ori_dir_tuning/units.csv",
+            sha256="cd75bba75bbcde2eb07884206a71ed6309b70dd224d5f8b90f69fe1981f5b095",
+            size_bytes=10_764_093,
+            source_label="BossDB MICrONS digital_twin_properties v2",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="dt_performance_units.csv",
+            url=f"{_MICRONS_BOSS_DT}/performance/units.csv",
+            sha256="51bfbb8ed727ea45221493a84ff862c222582e6011fbd022e05cfa8e6eb65f30",
+            size_bytes=4_624_530,
+            source_label="BossDB MICrONS digital_twin_properties v2",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="dt_readout_units.csv",
+            url=f"{_MICRONS_BOSS_DT}/readout/units.csv",
+            sha256="442806a28efb1759d18d5017c0c8e8eeb00fa87a7cec37c6aa265995433c0b86",
+            size_bytes=924_850,
+            source_label="BossDB MICrONS digital_twin_properties v2",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="dt_readout_locations.npy",
+            url=f"{_MICRONS_BOSS_DT}/readout/readout_locations.npy",
+            sha256="4cc563c2c774848108944d81fcebc6f674b025ac5fd05caea5c963ed4f43fc31",
+            size_bytes=833_496,
+            source_label="BossDB MICrONS digital_twin_properties v2",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="dt_readout_weights.npy",
+            url=f"{_MICRONS_BOSS_DT}/readout/readout_weights.npy",
+            sha256="bc4a93efd627b55c7a9df7d22ae219fbafccbbd921766a283c5720299b6ab5aa",
+            size_bytes=213_342_336,
+            source_label="BossDB MICrONS digital_twin_properties v2",
+            licence_note="MICrONS public release",
+        ),
+        DatasetFileSpec(
+            filename="func_unit_em_match_release.csv",
+            url="https://bossdb-open-data.s3.amazonaws.com/iarpa_microns/minnie/functional_coregistration/func_unit_em_match_release.csv",
+            sha256="3b02f8c6ce7b9e97e62e8c76e61d3c28a3bf2294c2abc1c03e933908f03c0d10",
+            size_bytes=14_392,
+            source_label="BossDB MICrONS functional_coregistration",
+            licence_note="MICrONS public release",
+        ),
+    ),
+)
+
+H01_CORTEX_SPEC = DatasetSpec(
+    dataset_id="h01_cortex",
+    species="homo_sapiens_temporal_cortex_1mm3",
+    version="h01_c3_20210729",
+    citation=(
+        "Shapson-Coe et al. (2024) Science 384:eadk4858 "
+        "'A petavoxel fragment of human cerebral cortex reconstructed at nanoscale resolution' "
+        "(gs://h01-release, Harvard Lichtman Lab & Google Research)."
+    ),
+    licence_note=(
+        "Personal/academic research use (data not redistributed in Git; "
+        "stored under .alife/datasets/h01_cortex/). CC-BY 4.0 (h01-release)."
+    ),
+    files=(
+        DatasetFileSpec(
+            filename="somas.csv",
+            url="https://storage.googleapis.com/h01-release/data/20210601/c3/tables/somas.csv",
+            sha256="cc38c8670bbeb3d61f58af44a529392111a59196ca0b9e0f74849b0afe1ffaff",
+            size_bytes=6_258_384,
+            source_label="GCS h01-release (20210601/c3/tables)",
+            licence_note="CC-BY 4.0",
+        ),
+    ),
+)
+
 DATASETS: dict[str, DatasetSpec] = {
     FLYWIRE_783_SPEC.dataset_id: FLYWIRE_783_SPEC,
     BANC_888_SPEC.dataset_id: BANC_888_SPEC,
@@ -424,6 +572,8 @@ DATASETS: dict[str, DatasetSpec] = {
     FLY_LARVA_L1_SPEC.dataset_id: FLY_LARVA_L1_SPEC,
     PLATYNEREIS_3D_SPEC.dataset_id: PLATYNEREIS_3D_SPEC,
     CIONA_LARVA_SPEC.dataset_id: CIONA_LARVA_SPEC,
+    MICRONS_MM3_SPEC.dataset_id: MICRONS_MM3_SPEC,
+    H01_CORTEX_SPEC.dataset_id: H01_CORTEX_SPEC,
 }
 
 
@@ -554,8 +704,8 @@ def fetch_dataset(
     dataset_id: str,
     datasets_dir: Path,
     *,
-    max_datasets_mb: int = 4096,
-    timeout_seconds: float = 60.0,
+    max_datasets_mb: int = 12288,
+    timeout_seconds: float = 120.0,
     spec: DatasetSpec | None = None,
 ) -> dict[str, Any]:
     """Download any missing/mismatched files with staging, budget check and SHA-256 verification."""

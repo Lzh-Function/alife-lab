@@ -1741,6 +1741,10 @@ ConnectomeDatasetId = Literal[
     "synthetic_ciona",
     "chimera_worm_fly_mb",
     "synthetic_chimera_worm_fly_mb",
+    "microns_mm3",
+    "synthetic_microns_v1",
+    "h01_cortex",
+    "synthetic_h01_cortex",
 ]
 ConnectomeWiring = Literal["reference", "shuffled_control"]
 
@@ -1847,6 +1851,11 @@ class ConnectomeExperiment(_Frozen):
             if self.dataset_id in ("chimera_worm_fly_mb", "synthetic_chimera_worm_fly_mb"):
                 raise ValueError(
                     "F13 cross-species chimeras are exploratory artificial-life hybrids "
+                    "(use mode='exploratory')"
+                )
+            if self.dataset_id in ("h01_cortex", "synthetic_h01_cortex"):
+                raise ValueError(
+                    "S6 H01 is an excised 1 mm^3 cortical fragment without paired activity "
                     "(use mode='exploratory')"
                 )
             if self.wiring != "reference":

@@ -19,7 +19,7 @@ class Settings:
     max_active_jobs: int
     default_ticks_per_second: float
     datasets_dir: Path | None = None
-    max_datasets_mb: int = 4096
+    max_datasets_mb: int = 12288
     backups_dir: Path | None = None
 
     @property
@@ -66,6 +66,6 @@ def load_settings() -> Settings:
         max_active_jobs=int(os.environ.get("ALIFE_MAX_ACTIVE_JOBS", "4")),
         default_ticks_per_second=float(os.environ.get("ALIFE_DEFAULT_TPS", "10")),
         datasets_dir=_path_env("ALIFE_DATASETS_DIR", home / "datasets"),
-        max_datasets_mb=int(os.environ.get("ALIFE_MAX_DATASETS_MB", "4096")),
+        max_datasets_mb=int(os.environ.get("ALIFE_MAX_DATASETS_MB", "12288")),
         backups_dir=_path_env("ALIFE_BACKUPS_DIR", home.parent / ".alife_backups"),
     )

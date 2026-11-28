@@ -1,0 +1,12 @@
+preset:
+  id: connectome_microns_mm3_shuffled
+  scenario: connectome_microns_mm3.yaml
+  title_key: preset.connectome_microns_mm3_shuffled.title
+  description_key: preset.connectome_microns_mm3_shuffled.description
+  overrides:
+    experiment:
+      name: Connectome Mouse Visual Cortex MICrONS S5 Shuffled
+      wiring: shuffled_control
+  expected_observation: >-
+    Degree- and sign-preserving shuffled negative control for the 50,948-neuron MICrONS V1 connectome.
+  negative_control: connectome_microns_mm3

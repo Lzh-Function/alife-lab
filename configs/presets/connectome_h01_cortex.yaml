@@ -1,0 +1,13 @@
+preset:
+  id: connectome_h01_cortex
+  scenario: connectome_h01_cortex.yaml
+  title_key: preset.connectome_h01_cortex.title
+  description_key: preset.connectome_h01_cortex.description
+  overrides:
+    experiment:
+      name: Connectome Human Temporal Cortex H01 S6
+      wiring: reference
+  expected_observation: >-
+    Layer 4 excitatory drive enters an excised ~1 mm^3 human temporal cortex fragment (16,087
+    neurons across 6 layers, ~30% interneurons; partial-volume slice warning applies).
+  negative_control: connectome_h01_cortex_shuffled

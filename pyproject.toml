@@ -100,7 +100,8 @@ plugins = ["pydantic.mypy"]
 module = ["pyarrow", "pyarrow.*", "brotli", "numba", "numba.*", "cupy", "cupy.*", "jax", "jax.*",
           "torch", "torch.*", "open_clip", "open_clip.*", "safetensors", "safetensors.*",
           "huggingface_hub", "huggingface_hub.*", "mujoco", "mujoco.*",
-          "mujoco_warp", "mujoco_warp.*", "warp", "warp.*", "flyvis", "flyvis.*"]
+          "mujoco_warp", "mujoco_warp.*", "warp", "warp.*", "flyvis", "flyvis.*",
+          "h5py", "h5py.*", "scipy", "scipy.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

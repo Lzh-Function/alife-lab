@@ -733,9 +733,330 @@ function CulturalBenchmarkView({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+function MicronsLikeToLikeView({ data }: { data: Record<string, unknown> }) {
+  const t = useT();
+  const arms = (data.arms as Record<string, Record<string, unknown>> | undefined) ?? {};
+  const checks = (data.checks as Record<string, boolean> | undefined) ?? {};
+  const armEntries = Object.entries(arms);
+
+  return (
+    <div data-testid="result-microns-like-to-like">
+      <dl className="stats small mono">
+        <dt>dataset</dt>
+        <dd>{String(data.dataset_id ?? "microns_mm3")}</dd>
+        <dt>matched_neurons</dt>
+        <dd>{Number(data.matched_neurons ?? 0).toLocaleString()}</dd>
+        <dt>valid_ori_neurons</dt>
+        <dd>{Number(data.ori_valid_neurons ?? 0).toLocaleString()}</dd>
+        <dt>evidence</dt>
+        <dd>{String(data.evidence_level ?? "—")}</dd>
+        <dt>median_cv_residual</dt>
+        <dd>{Number(data.median_cv_residual_um ?? 0).toFixed(3)} μm</dd>
+      </dl>
+
+      <div className="toolbar small" style={{ margin: "0.5rem 0", flexWrap: "wrap" }}>
+        {Object.entries(checks).map(([k, ok]) => (
+          <span
+            key={k}
+            className="badge"
+            style={{ background: ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
+          >
+            {ok ? "PASS" : "FAIL"} · {k}
+          </span>
+        ))}
+      </div>
+
+      {armEntries.length > 0 && (
+        <>
+          <h4 style={{ marginTop: "0.6rem" }}>{t("research.view.microns_arms")}</h4>
+          <div className="table-wrap">
+            <table className="table small mono">
+              <thead>
+                <tr>
+                  <th>Arm</th>
+                  <th>E→E Edges</th>
+                  <th>Synapses</th>
+                  <th>Feature Cosine (±SEM)</th>
+                  <th>Ori Diff° (±SEM)</th>
+                  <th>Like-to-Like Enrich</th>
+                </tr>
+              </thead>
+              <tbody>
+                {armEntries.map(([armName, row]) => (
+                  <tr key={armName}>
+                    <td>{armName}</td>
+                    <td>{Number(row.matched_ee_edges ?? 0).toLocaleString()}</td>
+                    <td>{Number(row.matched_ee_synapses ?? 0).toLocaleString()}</td>
+                    <td>
+                      {Number(row.feature_cosine_sim_mean ?? 0).toFixed(5)} ±{" "}
+                      {Number(row.feature_cosine_sim_sem ?? 0).toFixed(5)}
+                    </td>
+                    <td>
+                      {Number(row.ori_diff_deg_mean ?? 0).toFixed(2)}° ±{" "}
+                      {Number(row.ori_diff_deg_sem ?? 0).toFixed(2)}°
+                    </td>
+                    <td>{Number(row.like_to_like_enrichment ?? 0).toFixed(3)}×</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MicronsVisualFitView({ data }: { data: Record<string, unknown> }) {
+  const t = useT();
+  const pred = (data.heldout_feature_prediction as Record<string, Record<string, unknown>> | undefined) ?? {};
+  const lif = (data.lif_orientation_response as Record<string, Record<string, unknown>> | undefined) ?? {};
+  const checks = (data.checks as Record<string, boolean> | undefined) ?? {};
+
+  return (
+    <div data-testid="result-microns-visual-fit">
+      <dl className="stats small mono">
+        <dt>dataset</dt>
+        <dd>{String(data.dataset_id ?? "microns_mm3")}</dd>
+        <dt>backend</dt>
+        <dd>{String(data.backend ?? "numpy")}</dd>
+        <dt>peak_vram</dt>
+        <dd>{Number(data.peak_vram_mb ?? 0).toFixed(1)} MB</dd>
+        <dt>w_syn_mv</dt>
+        <dd>{Number(data.w_syn_mv ?? 0).toFixed(2)} mV</dd>
+        <dt>ticks</dt>
+        <dd>{String(data.ticks ?? "—")}</dd>
+      </dl>
+
+      <div className="toolbar small" style={{ margin: "0.5rem 0", flexWrap: "wrap" }}>
+        {Object.entries(checks).map(([k, ok]) => (
+          <span
+            key={k}
+            className="badge"
+            style={{ background: ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
+          >
+            {ok ? "PASS" : "FAIL"} · {k}
+          </span>
+        ))}
+      </div>
+
+      <h4>{t("research.view.microns_heldout")}</h4>
+      <div className="table-wrap">
+        <table className="table small mono">
+          <thead>
+            <tr>
+              <th>Arm</th>
+              <th>Evaluated Neurons</th>
+              <th>Held-out Cosine (±SEM)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(pred).map(([armName, row]) => (
+              <tr key={armName}>
+                <td>{armName}</td>
+                <td>{Number(row.evaluated_neurons ?? 0).toLocaleString()}</td>
+                <td>
+                  {Number(row.heldout_cosine_sim ?? 0).toFixed(5)} ±{" "}
+                  {Number(row.heldout_cosine_sem ?? 0).toFixed(5)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style={{ marginTop: "0.8rem" }}>{t("research.view.microns_lif")}</h4>
+      <div className="table-wrap">
+        <table className="table small mono">
+          <thead>
+            <tr>
+              <th>Arm</th>
+              <th>Target Pop Hz</th>
+              <th>Aligned Hz</th>
+              <th>Orthogonal Hz</th>
+              <th>Tuning Selectivity</th>
+              <th>Wall (s)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(lif).map(([armName, row]) => (
+              <tr key={armName}>
+                <td>{armName}</td>
+                <td>{Number(row.target_pop_hz ?? 0).toFixed(2)}</td>
+                <td>{Number(row.aligned_hz ?? 0).toFixed(2)}</td>
+                <td>{Number(row.orthogonal_hz ?? 0).toFixed(2)}</td>
+                <td>{Number(row.tuning_selectivity ?? 0).toFixed(4)}</td>
+                <td>{Number(row.wall_seconds ?? 0).toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function CortexCompareView({ data }: { data: Record<string, unknown> }) {
+  const t = useT();
+  const topology = (data.topology as Array<Record<string, unknown>> | undefined) ?? [];
+  const profiles = (data.cortical_profiles as Array<Record<string, unknown>> | undefined) ?? [];
+  const probes = (data.sensorimotor_probe as Array<Record<string, unknown>> | undefined) ?? [];
+  const checks = (data.checks as Record<string, boolean> | undefined) ?? {};
+  const census = (data.h01_full_soma_census as Record<string, unknown> | undefined) ?? null;
+
+  return (
+    <div data-testid="result-cortex-compare">
+      {typeof data.framing_note === "string" && <p className="notice small">{data.framing_note}</p>}
+      {typeof data.zebrafish_s7_status === "string" && (
+        <p className="notice small" style={{ marginTop: "0.4rem" }}>
+          <strong>{t("research.view.cortex_s7_status")}:</strong> {data.zebrafish_s7_status}
+        </p>
+      )}
+
+      <div className="toolbar small" style={{ margin: "0.5rem 0", flexWrap: "wrap" }}>
+        {Object.entries(checks).map(([k, ok]) => (
+          <span
+            key={k}
+            className="badge"
+            style={{ background: ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
+          >
+            {ok ? "PASS" : "FAIL"} · {k}
+          </span>
+        ))}
+      </div>
+
+      {census && Object.keys(census).length > 0 && (
+        <div className="panel" style={{ marginBottom: "0.6rem" }}>
+          <h4 style={{ margin: "0 0 0.35rem" }}>{t("research.view.cortex_h01_census")}</h4>
+          <dl className="stats small mono">
+            {Object.entries(census)
+              .filter(([, v]) => typeof v === "number" || typeof v === "string")
+              .map(([k, v]) => (
+                <div key={k} style={{ display: "contents" }}>
+                  <dt>{k}</dt>
+                  <dd>{typeof v === "number" ? v.toLocaleString() : String(v)}</dd>
+                </div>
+              ))}
+          </dl>
+        </div>
+      )}
+
+      <h4>{t("research.view.cortex_profiles")}</h4>
+      <div className="table-wrap">
+        <table className="table small mono">
+          <thead>
+            <tr>
+              <th>Dataset</th>
+              <th>Species</th>
+              <th>Neurons</th>
+              <th>Exc</th>
+              <th>Inh</th>
+              <th>Exc %</th>
+              <th>Laminar E→E Synapses</th>
+            </tr>
+          </thead>
+          <tbody>
+            {profiles.map((p) => (
+              <tr key={String(p.dataset_id)}>
+                <td>{String(p.dataset_id)}</td>
+                <td>{String(p.species)}</td>
+                <td>{Number(p.neurons ?? 0).toLocaleString()}</td>
+                <td>{Number(p.excitatory_neurons ?? 0).toLocaleString()}</td>
+                <td>{Number(p.inhibitory_neurons ?? 0).toLocaleString()}</td>
+                <td>{(Number(p.excitatory_fraction ?? 0) * 100).toFixed(1)}%</td>
+                <td>{Number(p.laminar_ee_synapses ?? 0).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {topology.length > 0 && (
+        <>
+          <h4 style={{ marginTop: "0.8rem" }}>{t("research.view.topology_table")}</h4>
+          <div className="table-wrap">
+            <table className="table small mono">
+              <thead>
+                <tr>
+                  <th>Dataset</th>
+                  <th>Cells</th>
+                  <th>Edges</th>
+                  <th>Synapses</th>
+                  <th>Out-Deg</th>
+                  <th>Hub 1%</th>
+                  <th>Recip.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topology.map((row) => (
+                  <tr key={String(row.dataset_id)}>
+                    <td>{String(row.dataset_id)}</td>
+                    <td>{Number(row.num_cells ?? 0).toLocaleString()}</td>
+                    <td>{Number(row.num_edges ?? 0).toLocaleString()}</td>
+                    <td>{Number(row.total_synapses ?? 0).toLocaleString()}</td>
+                    <td>{Number(row.mean_out_degree ?? 0).toFixed(2)}</td>
+                    <td>{(Number(row.top1pct_hub_synapse_share ?? 0) * 100).toFixed(1)}%</td>
+                    <td>{Number(row.reciprocity ?? 0).toFixed(3)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {probes.length > 0 && (
+        <>
+          <h4 style={{ marginTop: "0.8rem" }}>{t("research.view.physiology_table")}</h4>
+          <div className="table-wrap">
+            <table className="table small mono">
+              <thead>
+                <tr>
+                  <th>Dataset</th>
+                  <th>Sensory → Motor</th>
+                  <th>Reference</th>
+                  <th>Shuffled</th>
+                  <th>Delta</th>
+                  <th>Ratio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {probes.map((p) => {
+                  const delta = Number(p.wiring_delta ?? 0);
+                  return (
+                    <tr key={String(p.dataset_id)}>
+                      <td>{String(p.dataset_id)}</td>
+                      <td>
+                        {String(p.sensory_port)} → {String(p.motor_port)}
+                      </td>
+                      <td>
+                        {Number(p.reference_motor_response ?? 0).toFixed(2)} {String(p.unit ?? "")}
+                      </td>
+                      <td>
+                        {Number(p.shuffled_motor_response ?? 0).toFixed(2)} {String(p.unit ?? "")}
+                      </td>
+                      <td style={{ color: delta >= 0 ? "var(--accent)" : "var(--danger)" }}>
+                        {delta >= 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2)}
+                      </td>
+                      <td>{Number(p.selectivity_ratio ?? 0).toFixed(2)}×</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 const CUSTOM_VIEW_TOOLS = new Set([
   "connectome_compare_species",
   "connectome_chimera",
+  "connectome_cortex_compare",
+  "connectome_microns_like_to_like",
+  "connectome_microns_visual_fit",
   "cultural_phase_diagram",
   "cultural_social_assay",
   "cultural_benchmark",
@@ -793,6 +1114,9 @@ function ResearchResultView({ job }: { job: ResearchJobDetail }) {
         <>
           {job.tool_id === "connectome_compare_species" && <CompareSpeciesView data={res} />}
           {job.tool_id === "connectome_chimera" && <ChimeraView data={res} />}
+          {job.tool_id === "connectome_cortex_compare" && <CortexCompareView data={res} />}
+          {job.tool_id === "connectome_microns_like_to_like" && <MicronsLikeToLikeView data={res} />}
+          {job.tool_id === "connectome_microns_visual_fit" && <MicronsVisualFitView data={res} />}
           {job.tool_id === "cultural_phase_diagram" && <PhaseDiagramView data={res} />}
           {job.tool_id === "cultural_social_assay" && <CulturalSocialAssayView data={res} />}
           {job.tool_id === "cultural_benchmark" && <CulturalBenchmarkView data={res} />}

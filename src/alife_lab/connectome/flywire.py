@@ -758,6 +758,22 @@ def load_connectome_pack(
         host = load_celegans_302(datasets_dir, verify_hashes=verify_hashes)
         donor = load_fly_larva_l1(datasets_dir, verify_hashes=verify_hashes)
         return make_chimera_worm_fly_mb_pack(host, donor)
+    if dataset_id == "microns_mm3":
+        from alife_lab.connectome.cortex_packs import load_microns_mm3
+
+        return load_microns_mm3(datasets_dir, verify_hashes=verify_hashes)
+    if dataset_id == "synthetic_microns_v1":
+        from alife_lab.connectome.cortex_packs import make_synthetic_microns_pack
+
+        return make_synthetic_microns_pack()
+    if dataset_id == "h01_cortex":
+        from alife_lab.connectome.cortex_packs import load_h01_cortex
+
+        return load_h01_cortex(datasets_dir, verify_hashes=verify_hashes)
+    if dataset_id == "synthetic_h01_cortex":
+        from alife_lab.connectome.cortex_packs import make_synthetic_h01_pack
+
+        return make_synthetic_h01_pack()
     raise DatasetError(f"no loader implemented for dataset {dataset_id!r}")
 
 
@@ -780,6 +796,14 @@ def summarize_connectome_pack(pack: ConnectomePack) -> dict[str, Any]:
         from alife_lab.connectome.species_packs import ciona_larva_reference_checks
 
         checks = ciona_larva_reference_checks(pack)
+    elif pack.dataset_id in ("microns_mm3", "synthetic_microns_v1"):
+        from alife_lab.connectome.cortex_packs import microns_mm3_reference_checks
+
+        checks = microns_mm3_reference_checks(pack)
+    elif pack.dataset_id in ("h01_cortex", "synthetic_h01_cortex"):
+        from alife_lab.connectome.cortex_packs import h01_cortex_reference_checks
+
+        checks = h01_cortex_reference_checks(pack)
     else:
         checks = []
     return summarize_pack(pack, reference_checks=checks)

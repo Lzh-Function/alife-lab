@@ -1,6 +1,6 @@
 # 累積文化・原始社会ワールド（`cultural_world`）＆ 統合発展ロードマップ計画書
 
-- **状態:** **Stage 5（`cultural_world` P6〜P7：原子的交換・分業・`forbid_exchange` 介入・DAG/取引ネットワーク UI・CPU/GPU スケーリング実測）実装・検証完了（2026-11-27）**（Stage 1 `cultural_world` P0〜P3、Stage 2 `connectome` S1 ＋実活動データ照合、Stage 3 `cultural_world` P4〜P5、Stage 4 `connectome` S2〜S4 ＆ F13a–c に続き、次は **Stage 6: 大型皮質 S5〜S7**）。既存の 23+ 基質・全プリセットの再現性は一切壊さず、独立トラックとして維持されている。
+- **状態:** **Stage 6（大型皮質 S5 マウス視覚野 MICrONS ＋ S6 ヒト側頭葉皮質 H01 比較、S7 ゼブラフィッシュ Fish1 認証待機明記）まで全 6 段階の統合ロードマップ実装・検証完了（2026-11-28）**（Stage 1 `cultural_world` P0〜P3、Stage 2 `connectome` S1 ＋実活動データ照合、Stage 3 `cultural_world` P4〜P5、Stage 4 `connectome` S2〜S4 ＆ F13a–c、Stage 5 `cultural_world` P6〜P7 に続き Stage 6 完了）。既存の 23+ 基質・全プリセットの再現性は一切壊さず、独立トラックとして維持されている。
 - **提案する基質名:** `cultural_world`（`mode: exploratory` 専用）
 - **科学的位置付け:** 探索的研究（exploratory）。現代文明のゲーム的再現や人間級知能・言語の自然発生を保証するものではない。「限られた初期能力の個体群から、知識の保持・改良・伝達がどのような環境・コスト条件で成立するか」を因果介入付きで検証する計算実験基盤である。
 - **統合ロードマップ:** 本計画（トラック B：`cultural_world` P0〜P7）と [`docs/plans/connectome_plan.md`](connectome_plan.md) の他生物展開（トラック A：S1〜S7・F13）を、下記の 6 段階で縦割り進行する。
@@ -18,7 +18,7 @@
 | **Stage 3（完了）** | B: `cultural_world` **P4〜P5** | ADR 0052・許可リスト 10 演算子安全 DSL 構成的技術・保存則 `PlacedArtifact` 外在化・累積文化 5 基準アッセイ・Discovery Ledger E2/E3 連携・2 次元相図スイープ | `cultural_world_compositional` E3 合格 vs `no_composition` E1 棄却、H6 回復 δ=+1.00、保存誤差 `0.0` を検証済 |
 | **Stage 4（完了）** | A: **S2〜S4 ＆ F13a–c** | ハエ幼虫（2,956）・ゴカイ幼生（1,720 接続行列）・ホヤ幼生（205）の種パック ＋ 5 種異種比較統計 ＋ F13a 交配 / F13b 脳移植 / F13c 線虫＋ハエ幼虫キノコ体移植 | ADR 0053・実データ SHA-256 検証済・F13c 5/5 対照合格・CPU テスト完結（[fidelity report](../reference_fidelity/connectome_species_s2_s4_f13.md)） |
 | **Stage 5（完了）** | B: `cultural_world` **P6〜P7** | 相互依存資源の原子的交換・分業/専門化・`forbid_exchange` 介入・文化系統 DAG ＆ 取引ネットワーク UI・CPU/GPU スケーリング実測 | ADR 0055 確定・H4 5 seed 7/7 検証合格（DoL `0.827` vs `0.000`/`0.552`）・RTX 5070 プローブ実測（`0.169×` のため CPU 既定維持）・[fidelity report](../reference_fidelity/cultural_world.md) 記録済 |
-| **Stage 6（次）** | A: 大型皮質 **S5〜S7** | マウス視覚野 MICrONS（約 20 万細胞・5.2 億シナプス・7.5 万活動記録）＆ ヒト皮質 H01 比較（S7 ゼブラフィッシュは公式公開待ち） | **大容量取得・VRAM 配置を事前見積もりして承認取得** |
+| **Stage 6（完了）** | A: 大型皮質 **S5〜S7** | マウス視覚野 MICrONS v1412（50,948 細胞・1,155万シナプス・18,103 対応 2P 機能細胞）＆ ヒト皮質 H01（49,379 somas / 16,087 細胞・GCS precomputed shard 抽出 30,613 エッジ）・S7 Fish1 状況明記 | ADR 0056・実データ SHA-256 検証済・like-to-like E3 達成・RTX 5070 `62.15 MiB`（`23.8×` LIF 加速）・[fidelity report](../reference_fidelity/connectome_cortex_s5_s6.md) 記録済（S7 は Google CAVE 対話認証待ち） |
 
 ---
 

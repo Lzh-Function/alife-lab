@@ -49,6 +49,8 @@ def _pick_ports(
         "larva_olfactory_sn",
         "platy_photoreceptor_prc",
         "ciona_photoreceptors",
+        "visp_l4_exc",
+        "h01_l4_exc",
         "sugar_grn",
         "primary_sensory_in",
         "olfactory_sn",
@@ -58,6 +60,8 @@ def _pick_ports(
         "larva_dn_vnc",
         "platy_ciliomotor_mn",
         "ciona_motor_mn",
+        "visp_l5_output",
+        "h01_l5_pyramidal",
         "mn9_proboscis_extension",
         "primary_motor_out",
     )
@@ -171,6 +175,10 @@ def recommended_lif_params(pack: ConnectomePack) -> LIFParams:
         return LIFParams(w_syn_mv=1.45)
     if did in ("fly_larva_l1", "synthetic_fly_larva"):
         return LIFParams(w_syn_mv=0.85)
+    if did in ("microns_mm3", "synthetic_microns_v1"):
+        return LIFParams(w_syn_mv=0.95 if did.startswith("synthetic_") else 0.45)
+    if did in ("h01_cortex", "synthetic_h01_cortex"):
+        return LIFParams(w_syn_mv=0.95 if did.startswith("synthetic_") else 0.65)
     return LIFParams()
 
 

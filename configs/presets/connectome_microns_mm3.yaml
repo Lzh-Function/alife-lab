@@ -1,0 +1,13 @@
+preset:
+  id: connectome_microns_mm3
+  scenario: connectome_microns_mm3.yaml
+  title_key: preset.connectome_microns_mm3.title
+  description_key: preset.connectome_microns_mm3.description
+  overrides:
+    experiment:
+      name: Connectome Mouse Visual Cortex MICrONS S5
+      wiring: reference
+  expected_observation: >-
+    Thalamorecipient L4 excitatory drive propagates across the canonical L4 -> L2/3 -> L5/L6
+    cortical column across 50,948 neurons and 11.55M synapses in mouse V1 (MICrONS v1412).
+  negative_control: connectome_microns_mm3_shuffled

@@ -17,7 +17,7 @@ from alife_lab.service.research_tools import RESEARCH_TOOLS, build_tool_argv
 from alife_lab.service.settings import load_settings
 
 ROOT = Path(__file__).resolve().parents[2]
-TOKEN = "parity-test-token"
+TOKEN = "parity-csrf"
 H = {"X-ALife-Token": TOKEN}
 
 
@@ -50,7 +50,7 @@ def _wait_job(client: TestClient, job_id: str, timeout: float = 60.0) -> dict[st
 
 
 def test_build_tool_argv_allowlist_and_injection_guards() -> None:
-    assert len(RESEARCH_TOOLS) == 23
+    assert len(RESEARCH_TOOLS) == 27
     spec, argv, norm = build_tool_argv(
         "connectome_compare_species",
         {"datasets": "synthetic_ciona,synthetic_platynereis", "ticks": 30, "seed": 2},
@@ -114,14 +114,23 @@ def test_connectome_dataset_endpoints(client: TestClient) -> None:
         "fly_larva_l1",
         "platynereis_3d",
         "ciona_larva",
+        "microns_mm3",
+        "h01_cortex",
     }.issubset(ids)
-    assert {"synthetic_ciona", "synthetic_platynereis", "synthetic_fly_larva"}.issubset(ids)
+    assert {
+        "synthetic_ciona",
+        "synthetic_platynereis",
+        "synthetic_fly_larva",
+        "synthetic_microns_v1",
+        "synthetic_h01_cortex",
+    }.issubset(ids)
 
-    sum_resp = client.get("/api/v1/connectome/datasets/synthetic_ciona/summary")
-    assert sum_resp.status_code == 200, sum_resp.text
-    sdata = sum_resp.json()["data"]
-    assert sdata["dataset_id"] == "synthetic_ciona"
-    assert sdata["all_checks_ok"] is True
+    for syn_id in ("synthetic_ciona", "synthetic_microns_v1", "synthetic_h01_cortex"):
+        sum_resp = client.get(f"/api/v1/connectome/datasets/{syn_id}/summary")
+        assert sum_resp.status_code == 200, sum_resp.text
+        sdata = sum_resp.json()["data"]
+        assert sdata["dataset_id"] == syn_id
+        assert sdata["all_checks_ok"] is True
 
     # CSRF token required for mutations
     assert client.post("/api/v1/connectome/datasets/ciona_larva/verify").status_code == 403
@@ -133,9 +142,16 @@ def test_research_jobs_e2e_compare_species_chimera_and_phase_diagram(client: Tes
     cat = client.get("/api/v1/tools/research/catalog")
     assert cat.status_code == 200
     tools = cat.json()["data"]
-    assert len(tools) == 23
+    assert len(tools) == 27
     tool_ids = {t["id"] for t in tools}
-    assert {"cultural_social_assay", "cultural_benchmark"}.issubset(tool_ids)
+    assert {
+        "cultural_social_assay",
+        "cultural_benchmark",
+        "connectome_cortex_compare",
+        "connectome_microns_like_to_like",
+        "connectome_microns_visual_fit",
+        "connectome_h01_extract_edges",
+    }.issubset(tool_ids)
 
     # CSRF token required
     assert (
@@ -251,9 +267,56 @@ def test_research_jobs_e2e_compare_species_chimera_and_phase_diagram(client: Tes
     assert j5["result"]["grid"][0]["max_ledger_residual"] <= 1e-9
     assert j5["result"]["gpu_probe"]["available"] is False
 
-    # Job list includes all 5 jobs
+    # 6. Stage 6 Cortical Comparison (S5 synthetic vs S6 synthetic)
+    r6 = client.post(
+        "/api/v1/tools/research/jobs",
+        json={
+            "tool_id": "connectome_cortex_compare",
+            "params": {"synthetic": True, "ticks": 20, "seed": 1, "no_physiology": False},
+        },
+        headers=H,
+    )
+    assert r6.status_code == 201, r6.text
+    j6 = _wait_job(client, r6.json()["data"]["id"])
+    assert j6["status"] == "completed", j6
+    assert all(j6["result"]["checks"].values())
+    assert "Fish1" in j6["result"]["zebrafish_s7_status"]
+
+    # 7. Stage 6 MICrONS like-to-like (offline synthetic)
+    r7 = client.post(
+        "/api/v1/tools/research/jobs",
+        json={
+            "tool_id": "connectome_microns_like_to_like",
+            "params": {"synthetic": True, "seed": 1},
+        },
+        headers=H,
+    )
+    assert r7.status_code == 201, r7.text
+    j7 = _wait_job(client, r7.json()["data"]["id"])
+    assert j7["status"] == "completed", j7
+    assert j7["result"]["all_checks_passed"] is True
+
+    # 8. Stage 6 MICrONS visual fit (offline synthetic)
+    r8 = client.post(
+        "/api/v1/tools/research/jobs",
+        json={
+            "tool_id": "connectome_microns_visual_fit",
+            "params": {"synthetic": True, "ticks": 30, "gpu": False, "w_syn_mv": 0.0, "seed": 1},
+        },
+        headers=H,
+    )
+    assert r8.status_code == 201, r8.text
+    j8 = _wait_job(client, r8.json()["data"]["id"])
+    assert j8["status"] == "completed", j8
+    assert j8["result"]["all_checks_passed"] is True
+
+    # Allowlist check for H01 shard extractor (no network call triggered)
+    _, h01_argv, _ = build_tool_argv("connectome_h01_extract_edges", {"workers": 32})
+    assert h01_argv[:2] == ["connectome", "h01-extract-edges"]
+
+    # Job list includes all 8 jobs
     listed = client.get("/api/v1/tools/research/jobs").json()["data"]
-    assert len(listed) >= 5
+    assert len(listed) >= 8
 
 
 def test_backup_create_verify_and_test_restore_api(client: TestClient) -> None:

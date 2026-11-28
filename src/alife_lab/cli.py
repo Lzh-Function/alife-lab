@@ -1956,6 +1956,124 @@ def cmd_connectome(args: argparse.Namespace) -> int:
                             f"spec={a['odor_specificity_mv']:+.3f}mV"
                         )
             return 0
+        if args.connectome_cmd == "microns-like-to-like":
+            from alife_lab.connectome.cortex_assays import run_microns_like_to_like_assay
+
+            rep = run_microns_like_to_like_assay(
+                None if args.synthetic else ds_dir,
+                synthetic=bool(args.synthetic),
+                seed=int(args.seed),
+                osi_min=float(args.osi_min),
+                cc_min=float(args.cc_min),
+                max_match_um=float(args.max_match_um),
+                verify_hashes=not args.no_verify,
+            )
+            if args.json:
+                _print_json(rep)
+            else:
+                print(
+                    f"microns-like-to-like dataset={rep['dataset_id']} "
+                    f"matched={rep['matched_neurons']:,} "
+                    f"evidence={rep['evidence_level']} "
+                    f"all_checks_passed={rep['all_checks_passed']} "
+                    f"wall={rep['wall_seconds']:.2f}s"
+                )
+                for ck, ok in rep["checks"].items():
+                    print(f"  [{'PASS' if ok else 'FAIL'}] {ck}")
+                for arm_name, arm in rep["arms"].items():
+                    print(
+                        f"  {arm_name:26s}: ee_edges={arm['matched_ee_edges']:>8,} "
+                        f"cos={arm['feature_cosine_sim_mean']:.5f} "
+                        f"ori_diff={arm['ori_diff_deg_mean']:.2f}deg "
+                        f"enrich={arm['like_to_like_enrichment']:.3f}x"
+                    )
+            return 0 if rep["all_checks_passed"] else 1
+        if args.connectome_cmd == "microns-visual-fit":
+            from alife_lab.connectome.cortex_assays import run_microns_visual_fit_assay
+
+            w_val = (
+                None
+                if (args.w_syn_mv is None or float(args.w_syn_mv) <= 0.0)
+                else float(args.w_syn_mv)
+            )
+            rep = run_microns_visual_fit_assay(
+                None if args.synthetic else ds_dir,
+                synthetic=bool(args.synthetic),
+                seed=int(args.seed),
+                ticks=int(args.ticks),
+                use_gpu=bool(args.gpu),
+                w_syn_mv=w_val,
+                verify_hashes=not args.no_verify,
+            )
+            if args.json:
+                _print_json(rep)
+            else:
+                print(
+                    f"microns-visual-fit dataset={rep['dataset_id']} backend={rep['backend']} "
+                    f"vram={rep['peak_vram_mb']:.1f}MB "
+                    f"all_checks_passed={rep['all_checks_passed']} "
+                    f"wall={rep['wall_seconds']:.2f}s"
+                )
+                for ck, ok in rep["checks"].items():
+                    print(f"  [{'PASS' if ok else 'FAIL'}] {ck}")
+                for arm_name, arm in rep["heldout_feature_prediction"].items():
+                    print(
+                        f"  pred/{arm_name:26s}: n={arm['evaluated_neurons']:>5,} "
+                        f"heldout_cos={arm['heldout_cosine_sim']:.5f}"
+                    )
+                for arm_name, arm in rep["lif_orientation_response"].items():
+                    print(
+                        f"  lif/{arm_name:27s}: pop={arm['target_pop_hz']:.2f}Hz "
+                        f"aligned={arm['aligned_hz']:.2f}Hz ortho={arm['orthogonal_hz']:.2f}Hz "
+                        f"osi={arm['tuning_selectivity']:.4f} ({arm['wall_seconds']:.2f}s)"
+                    )
+            return 0 if rep["all_checks_passed"] else 1
+        if args.connectome_cmd == "cortex-compare":
+            from alife_lab.connectome.cortex_assays import run_cortex_mouse_vs_human_assay
+
+            rep = run_cortex_mouse_vs_human_assay(
+                None if args.synthetic else ds_dir,
+                synthetic=bool(args.synthetic),
+                seed=int(args.seed),
+                ticks=int(args.ticks),
+                run_physiology=not args.no_physiology,
+                verify_hashes=not args.no_verify,
+            )
+            if args.json:
+                _print_json(rep)
+            else:
+                ok_all = all(rep["checks"].values())
+                print(
+                    f"cortex-compare synthetic={rep['synthetic']} ok={ok_all} "
+                    f"wall={rep['wall_seconds']:.2f}s"
+                )
+                print(f"  NOTE (S6 H01): {rep['framing_note']}")
+                print(f"  NOTE (S7 Zebrafish): {rep['zebrafish_s7_status']}")
+                for prof in rep["cortical_profiles"]:
+                    print(
+                        f"  {prof['dataset_id']:22s}: cells={prof['neurons']:>6,} "
+                        f"exc_frac={prof['excitatory_fraction']:.3f} "
+                        f"laminar_ee_syn={prof['laminar_ee_synapses']:,}"
+                    )
+            return 0 if all(rep["checks"].values()) else 1
+        if args.connectome_cmd == "h01-extract-edges":
+            from alife_lab.connectome.cortex_packs import extract_h01_neuron_edges
+
+            rep = extract_h01_neuron_edges(
+                ds_dir,
+                workers=int(args.workers),
+                verify_hashes=not args.no_verify,
+            )
+            if args.json:
+                _print_json(rep)
+            else:
+                print(
+                    f"h01-extract-edges somas={rep.get('neuron_somas', 0):,} "
+                    f"edges={rep.get('unique_edges', 0):,} "
+                    f"synapses={rep.get('total_synapses', 0):,} "
+                    f"wall={rep.get('wall_seconds', 0.0):.2f}s"
+                )
+            return 0
     except (DatasetError, ValueError, FileNotFoundError) as exc:
         print(f"connectome error: {exc}", file=sys.stderr)
         return 1
@@ -2458,6 +2576,49 @@ def build_parser() -> argparse.ArgumentParser:
     cswm.add_argument("--ticks", type=int, default=2000)
     cswm.add_argument("--no-verify", action="store_true")
     cswm.add_argument("--json", action="store_true")
+
+    cmll = csub.add_parser(
+        "microns-like-to-like",
+        help="run Stage 6 S5 MICrONS like-to-like functional connectivity vs 3 controls",
+    )
+    cmll.add_argument("--synthetic", action="store_true")
+    cmll.add_argument("--seed", type=int, default=1)
+    cmll.add_argument("--osi-min", type=float, default=0.2)
+    cmll.add_argument("--cc-min", type=float, default=0.2)
+    cmll.add_argument("--max-match-um", type=float, default=10.0)
+    cmll.add_argument("--no-verify", action="store_true")
+    cmll.add_argument("--json", action="store_true")
+
+    cmvf = csub.add_parser(
+        "microns-visual-fit",
+        help="run Stage 6 S5 MICrONS held-out feature prediction & L4->L2/3/L5 LIF tuning fit",
+    )
+    cmvf.add_argument("--synthetic", action="store_true")
+    cmvf.add_argument("--seed", type=int, default=1)
+    cmvf.add_argument("--ticks", type=int, default=80)
+    cmvf.add_argument("--gpu", action="store_true")
+    cmvf.add_argument("--w-syn-mv", type=float, default=None)
+    cmvf.add_argument("--no-verify", action="store_true")
+    cmvf.add_argument("--json", action="store_true")
+
+    ccmp = csub.add_parser(
+        "cortex-compare",
+        help="run Stage 6 S5 Mouse V1 (MICrONS) vs S6 Human Temporal Cortex (H01) comparison",
+    )
+    ccmp.add_argument("--synthetic", action="store_true")
+    ccmp.add_argument("--seed", type=int, default=1)
+    ccmp.add_argument("--ticks", type=int, default=60)
+    ccmp.add_argument("--no-physiology", action="store_true")
+    ccmp.add_argument("--no-verify", action="store_true")
+    ccmp.add_argument("--json", action="store_true")
+
+    ch01 = csub.add_parser(
+        "h01-extract-edges",
+        help="extract H01 16k neuron-to-neuron edges via GCS precomputed shard range joins",
+    )
+    ch01.add_argument("--workers", type=int, default=96)
+    ch01.add_argument("--no-verify", action="store_true")
+    ch01.add_argument("--json", action="store_true")
 
     cevo = csub.add_parser(
         "evolve",

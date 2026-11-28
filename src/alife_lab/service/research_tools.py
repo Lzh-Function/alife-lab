@@ -25,6 +25,13 @@ from alife_lab.connectome.celegans import (
     make_synthetic_celegans_302_pack,
 )
 from alife_lab.connectome.chimera import make_chimera_worm_fly_mb_pack
+from alife_lab.connectome.cortex_packs import (
+    h01_cortex_reference_checks,
+    h01_full_soma_census,
+    make_synthetic_h01_pack,
+    make_synthetic_microns_pack,
+    microns_mm3_reference_checks,
+)
 from alife_lab.connectome.embodied import make_synthetic_fly_embodied_pack
 from alife_lab.connectome.flywire import (
     flywire_783_reference_checks,
@@ -112,6 +119,22 @@ SYNTHETIC_DATASETS: tuple[dict[str, str], ...] = (
         "version": "synthetic_v1",
         "description": "Offline synthetic embodied fly pack for F8/F9/F11/F12 CPU tests.",
     },
+    {
+        "dataset_id": "synthetic_microns_v1",
+        "species": "mus_musculus_visp_l23_4_5_6_synthetic",
+        "version": "synthetic_v1",
+        "description": (
+            "Offline synthetic 360-neuron 4-layer mouse V1 cortex + distance control + 2P tuning."
+        ),
+    },
+    {
+        "dataset_id": "synthetic_h01_cortex",
+        "species": "homo_sapiens_temporal_cortex_h01_synthetic",
+        "version": "synthetic_v1",
+        "description": (
+            "Offline synthetic 320-neuron 6-layer human temporal cortex fragment (exploratory)."
+        ),
+    },
 )
 
 
@@ -194,6 +217,10 @@ def _load_any_pack(dataset_id: str, datasets_dir: Path) -> Any:
         return make_chimera_worm_fly_mb_pack(None, None)
     if dataset_id == "synthetic_fly_embodied":
         return make_synthetic_fly_embodied_pack()
+    if dataset_id == "synthetic_microns_v1":
+        return make_synthetic_microns_pack()
+    if dataset_id == "synthetic_h01_cortex":
+        return make_synthetic_h01_pack()
     return load_connectome_pack(dataset_id, datasets_dir, verify_hashes=True)
 
 
@@ -212,6 +239,13 @@ def summarize_connectome_dataset(dataset_id: str, datasets_dir: Path) -> dict[st
         checks = platynereis_3d_reference_checks(pack)
     elif dataset_id in ("ciona_larva", "synthetic_ciona"):
         checks = ciona_larva_reference_checks(pack)
+    elif dataset_id in ("microns_mm3", "synthetic_microns_v1"):
+        checks = microns_mm3_reference_checks(pack)
+    elif dataset_id in ("h01_cortex", "synthetic_h01_cortex"):
+        checks = h01_cortex_reference_checks(pack)
+        if dataset_id == "h01_cortex":
+            with contextlib.suppress(OSError, ValueError):
+                summary["h01_full_soma_census"] = h01_full_soma_census(datasets_dir)
     return {
         "dataset_id": dataset_id,
         "summary": summary,
@@ -347,6 +381,42 @@ RESEARCH_TOOLS: tuple[ResearchToolSpec, ...] = (
             _P("seed", "int", 1, "research.param.seed", "--seed", min_value=0, max_value=100000),
         ),
     ),
+    _T(
+        id="connectome_cortex_compare",
+        category="species_chimera",
+        title_key="research.tool.cortex_compare.title",
+        description_key="research.tool.cortex_compare.desc",
+        cli_command=("connectome", "cortex-compare"),
+        supports_json=True,
+        gpu_optional=False,
+        params=(
+            _P("synthetic", "bool", True, "research.param.synthetic_mode", "--synthetic"),
+            _P("ticks", "int", 60, "research.param.ticks", "--ticks", min_value=10, max_value=500),
+            _P("seed", "int", 1, "research.param.seed", "--seed", min_value=0, max_value=100000),
+            _P("no_physiology", "bool", False, "research.param.no_physiology", "--no-physiology"),
+        ),
+    ),
+    _T(
+        id="connectome_h01_extract_edges",
+        category="species_chimera",
+        title_key="research.tool.h01_extract_edges.title",
+        description_key="research.tool.h01_extract_edges.desc",
+        cli_command=("connectome", "h01-extract-edges"),
+        supports_json=True,
+        gpu_optional=False,
+        timeout_seconds=600,
+        params=(
+            _P(
+                "workers",
+                "int",
+                96,
+                "research.param.workers",
+                "--workers",
+                min_value=4,
+                max_value=128,
+            ),
+        ),
+    ),
     # ---- Category 2: Connectome Circuits & Plasticity (F3, F4) ----
     _T(
         id="connectome_screen",
@@ -455,6 +525,50 @@ RESEARCH_TOOLS: tuple[ResearchToolSpec, ...] = (
                 "--backend",
                 choices=("auto", "numpy", "cupy"),
             ),
+        ),
+    ),
+    _T(
+        id="connectome_microns_like_to_like",
+        category="circuits_plasticity",
+        title_key="research.tool.microns_like_to_like.title",
+        description_key="research.tool.microns_like_to_like.desc",
+        cli_command=("connectome", "microns-like-to-like"),
+        supports_json=True,
+        gpu_optional=False,
+        timeout_seconds=600,
+        params=(
+            _P("synthetic", "bool", True, "research.param.synthetic_mode", "--synthetic"),
+            _P(
+                "osi_min",
+                "float",
+                0.2,
+                "research.param.osi_min",
+                "--osi-min",
+                min_value=0.0,
+                max_value=0.9,
+                step=0.05,
+            ),
+            _P(
+                "cc_min",
+                "float",
+                0.2,
+                "research.param.cc_min",
+                "--cc-min",
+                min_value=0.0,
+                max_value=0.9,
+                step=0.05,
+            ),
+            _P(
+                "max_match_um",
+                "float",
+                10.0,
+                "research.param.max_match_um",
+                "--max-match-um",
+                min_value=1.0,
+                max_value=50.0,
+                step=1.0,
+            ),
+            _P("seed", "int", 1, "research.param.seed", "--seed", min_value=0, max_value=100000),
         ),
     ),
     # ---- Category 3: System ID, Task Learning & Real Activity Fitting (F5, F6, F7, S1) ----
@@ -685,6 +799,32 @@ RESEARCH_TOOLS: tuple[ResearchToolSpec, ...] = (
                 "--device",
                 choices=("auto", "cpu", "cuda"),
             ),
+        ),
+    ),
+    _T(
+        id="connectome_microns_visual_fit",
+        category="learning_fit",
+        title_key="research.tool.microns_visual_fit.title",
+        description_key="research.tool.microns_visual_fit.desc",
+        cli_command=("connectome", "microns-visual-fit"),
+        supports_json=True,
+        gpu_optional=True,
+        timeout_seconds=600,
+        params=(
+            _P("synthetic", "bool", True, "research.param.synthetic_mode", "--synthetic"),
+            _P("ticks", "int", 80, "research.param.ticks", "--ticks", min_value=10, max_value=500),
+            _P("gpu", "bool", False, "research.param.use_gpu", "--gpu"),
+            _P(
+                "w_syn_mv",
+                "float",
+                0.0,
+                "research.param.w_syn_auto",
+                "--w-syn-mv",
+                min_value=0.0,
+                max_value=5.0,
+                step=0.05,
+            ),
+            _P("seed", "int", 1, "research.param.seed", "--seed", min_value=0, max_value=100000),
         ),
     ),
     # ---- Category 4: Embodied Fly, VNC, Vision, Social, Swarm & Evolution (F8-F12) ----

@@ -1,0 +1,12 @@
+preset:
+  id: connectome_h01_cortex_shuffled
+  scenario: connectome_h01_cortex.yaml
+  title_key: preset.connectome_h01_cortex_shuffled.title
+  description_key: preset.connectome_h01_cortex_shuffled.description
+  overrides:
+    experiment:
+      name: Connectome Human Temporal Cortex H01 S6 Shuffled
+      wiring: shuffled_control
+  expected_observation: >-
+    Degree- and sign-preserving shuffled negative control for the 16,087-neuron H01 cortical fragment.
+  negative_control: connectome_h01_cortex
