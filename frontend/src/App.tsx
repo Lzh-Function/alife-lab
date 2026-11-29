@@ -16,7 +16,12 @@ import { ResearchHub } from "./components/ResearchHub";
 
 type View = "guide" | "catalog" | "library" | "lab" | "compare" | "sweeps" | "research" | "discoveries" | "gallery" | "debugger" | "diagnostics" | "lineage";
 const VIEWS = ["guide", "catalog", "library", "lab", "compare", "sweeps", "research", "discoveries", "gallery", "debugger", "diagnostics", "lineage"] as const;
-const NAV_HIDDEN = new Set<View>(["lineage"]); // reached from a run, not from the top bar
+const NAV_GROUPS: ReadonlyArray<ReadonlyArray<View>> = [
+  ["catalog", "library", "lab"],
+  ["compare", "sweeps", "discoveries", "gallery"],
+  ["research"],
+  ["debugger", "diagnostics", "guide"],
+];
 
 function parseHash(): { view: View; runId: string | null; comparisonId: string | null; sweepId: string | null; discoveryId: string | null; anchor: string | null } {
   const parts = window.location.hash.replace(/^#\/?/, "").split("/");
@@ -60,10 +65,15 @@ export function App() {
           <span className="muted">{t("app.subtitle")}</span>
         </div>
         <nav>
-          {VIEWS.filter((v) => !NAV_HIDDEN.has(v)).map((v) => (
-            <button key={v} data-testid={`nav-${v}`} className={route.view === v ? "active" : ""} onClick={() => go(v)}>
-              {t(`nav.${v}`)}
-            </button>
+          {NAV_GROUPS.map((group, gi) => (
+            <span key={gi} className="contents">
+              {gi > 0 && <span className="nav-sep" aria-hidden="true" />}
+              {group.map((v) => (
+                <button key={v} data-testid={`nav-${v}`} className={route.view === v ? "active" : ""} onClick={() => go(v)}>
+                  {t(`nav.${v}`)}
+                </button>
+              ))}
+            </span>
           ))}
         </nav>
         <ComputeToggle />

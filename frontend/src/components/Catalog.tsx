@@ -6,7 +6,15 @@ import { api, ApiError, type Preset } from "../lib/api";
 import { FORM_FIELDS, getPath, setPath, type FormField, type SubstrateId } from "../lib/substrates";
 import { CPU_PROFILE, GPU_BACKENDS, GPU_PROFILE, OVERRIDABLE_POLICIES, gpuBackendFor, requiredPolicy, useCompute } from "../lib/compute";
 import { CATEGORIES, SUBSTRATE_GUIDE } from "../guide/content";
-import { useT } from "../i18n";
+import { useLang, useT } from "../i18n";
+import {
+  CONTROL_NOTE_KEY,
+  SUBGROUP_ORDER,
+  classifyPreset,
+  extractRelatedPresetIds,
+  presetSubgroup,
+  type CatalogFilter,
+} from "../lib/catalogMeta";
 import { TargetEditor } from "./TargetEditor";
 import { Help, paramHelp } from "./Help";
 import { Stars } from "./GuidePage";
@@ -34,22 +42,21 @@ function defaultTpsFor(substrate: string): number {
   return 10;
 }
 
-function fromPreset(p: Preset, prev?: FormState): FormState {
+function fromPreset(p: Preset, t: (key: string) => string, prev?: FormState): FormState {
   const exp = p.spec.experiment as Record<string, unknown>;
   const values: Record<string, unknown> = {};
   for (const f of fieldsFor(p.substrate)) values[f.path] = getPath(exp, f.path);
   const sameSubstrate = prev?.preset.substrate === p.substrate;
+  const localizedTitle = t(p.title_key);
   return {
     preset: p,
-    name: String(exp.name),
+    name: localizedTitle !== p.title_key ? localizedTitle : String(exp.name),
     values,
     profile_override: prev?.profile_override ?? null,
     tps: sameSubstrate && prev ? prev.tps : defaultTpsFor(p.substrate),
     start_paused: prev?.start_paused ?? false,
   };
 }
-
-const CONTROL_ID = /(control|_no_|_zero_|frozen|_random$|_fixed|shuffle|non_metabolic|off_niche|random_partition)/;
 
 function takeInitialSubstrate(): string | null {
   try {
@@ -63,6 +70,7 @@ function takeInitialSubstrate(): string | null {
 
 export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
   const t = useT();
+  const lang = useLang((s) => s.lang);
   const presets = useQuery({ queryKey: ["presets"], queryFn: api.presets });
   const profiles = useQuery({ queryKey: ["profiles"], queryFn: api.profiles });
   const substrates = useQuery({ queryKey: ["substrates"], queryFn: api.substrates });
@@ -71,6 +79,8 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
   const [form, setForm] = useState<FormState | null>(null);
   const [selected, setSelected] = useState<string>(() => takeInitialSubstrate() ?? "conway");
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<CatalogFilter>("main");
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validation, setValidation] = useState<{ ok: boolean; errors: string[]; warnings: string[]; spec_hash?: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,28 +89,25 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
   const substrateList = useMemo(() => substrates.data ?? [], [substrates.data]);
   const targetBackends = targets.data?.targets[0]?.capabilities.backends ?? [];
 
+  const presetById = useMemo(() => new Map(presetList.map((p) => [p.id, p])), [presetList]);
+  const presetIds = useMemo(() => new Set(presetList.map((p) => p.id)), [presetList]);
+
   useEffect(() => {
     if (!form && presetList.length) {
-      const first = presetList.find((p) => p.substrate === selected) ?? presetList.find((p) => p.id === "conway_glider") ?? presetList[0];
-      setForm(fromPreset(first));
+      const first =
+        presetList.find((p) => p.substrate === selected && classifyPreset(p.id) !== "control") ??
+        presetList.find((p) => p.substrate === selected) ??
+        presetList.find((p) => p.id === "conway_glider") ??
+        presetList[0];
+      setForm(fromPreset(first, t));
       setSelected(first.substrate);
     }
-  }, [presetList, form, selected]);
+  }, [presetList, form, selected, t]);
 
   // Toggling CPU/GPU in the top bar drops a manual profile choice.
   useEffect(() => {
     setForm((f) => (f && f.profile_override !== null ? { ...f, profile_override: null } : f));
   }, [computeMode]);
-
-  const controls = useMemo(() => {
-    const ids = new Set(presetList.map((p) => p.id));
-    const out = new Set<string>();
-    for (const p of presetList) {
-      if (CONTROL_ID.test(p.id)) out.add(p.id);
-      for (const word of (p.negative_control ?? "").split(/[^a-z0-9_]+/)) if (ids.has(word)) out.add(word);
-    }
-    return out;
-  }, [presetList]);
 
   const manifest = form ? substrateList.find((s) => s.slug === form.preset.substrate) : undefined;
   const presetPolicy = form ? (getPath(form.preset.spec.experiment as Record<string, unknown>, "dynamics.numeric_policy") as string | undefined) : undefined;
@@ -153,36 +160,57 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
     setForm((f) => (f ? { ...f, values: { ...f.values, [path]: value } } : f));
 
   const choosePreset = (p: Preset) => {
-    setForm(fromPreset(p, form ?? undefined));
+    setForm(fromPreset(p, t, form ?? undefined));
     setSelected(p.substrate);
+    if (classifyPreset(p.id) === "control" && filter === "main") setDrawerOpen(true);
   };
 
   const chooseSubstrate = (slug: string) => {
     setSelected(slug);
     setQuery("");
+    setDrawerOpen(false);
     if (form?.preset.substrate !== slug) {
-      const first = presetList.find((p) => p.substrate === slug);
-      if (first) setForm(fromPreset(first, form ?? undefined));
+      const first =
+        presetList.find((p) => p.substrate === slug && classifyPreset(p.id) !== "control") ??
+        presetList.find((p) => p.substrate === slug);
+      if (first) setForm(fromPreset(first, t, form ?? undefined));
     }
   };
 
   const titleOf = (slug: string) => {
     const m = substrateList.find((s) => s.slug === slug);
-    return m ? t(m.display_name_key) : slug;
+    const guideTitle = lang === "ja" ? SUBSTRATE_GUIDE[slug]?.title : undefined;
+    return guideTitle ?? (m ? t(m.display_name_key) : t(`substrate.${slug}`));
   };
 
   const q = query.trim().toLowerCase();
-  const hits = q
-    ? presetList.filter((p) =>
-        [p.id, t(p.title_key), t(p.description_key), p.substrate, titleOf(p.substrate), SUBSTRATE_GUIDE[p.substrate]?.title ?? ""]
+  const baseHits = q
+    ? presetList.filter((p) => {
+        const subKey = presetSubgroup(p.substrate, p.id);
+        return [
+          p.id,
+          t(p.title_key),
+          t(p.description_key),
+          p.substrate,
+          titleOf(p.substrate),
+          SUBSTRATE_GUIDE[p.substrate]?.title ?? "",
+          subKey ? t(subKey) : "",
+        ]
           .join(" ")
           .toLowerCase()
-          .includes(q),
-      )
+          .includes(q);
+      })
     : presetList.filter((p) => p.substrate === selected);
+
+  const mainHits = baseHits.filter((p) => classifyPreset(p.id) !== "control");
+  const quickHits = baseHits.filter((p) => classifyPreset(p.id) === "quick");
+  const controlHits = baseHits.filter((p) => classifyPreset(p.id) === "control");
+  const visibleHits =
+    filter === "main" ? mainHits : filter === "quick" ? quickHits : filter === "control" ? controlHits : baseHits;
 
   const grouped = CATEGORIES.map((c) => ({
     ...c,
+    title: t(`cat.${c.id}`),
     items: substrateList.filter((s) => SUBSTRATE_GUIDE[s.slug]?.category === c.id),
   }));
   const others = substrateList.filter((s) => !SUBSTRATE_GUIDE[s.slug]);
@@ -190,31 +218,117 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
 
   const guide = SUBSTRATE_GUIDE[selected];
 
-  const card = (p: Preset) => (
-    <button
-      key={p.id}
-      type="button"
-      data-testid={`preset-${p.id}`}
-      className={`card ${form?.preset.id === p.id ? "selected" : ""}`}
-      onClick={() => choosePreset(p)}
-    >
-      <strong>
-        {t(p.title_key)}
-        {controls.has(p.id) && <span className="badge badge-control">{t("catalog.control_badge")}</span>}
-        {String((p.spec.experiment as Record<string, unknown>).mode) === "reference" && <span className="badge">reference</span>}
-      </strong>
-      <span>{t(p.description_key)}</span>
-      <small className="muted">
-        {t("catalog.expected")}: {p.expected_observation}
-      </small>
-      {p.negative_control && (
-        <small className="muted">
-          {t("catalog.negative_control")}: {p.negative_control}
-        </small>
-      )}
-      {q && <small className="muted mono">{titleOf(p.substrate)}</small>}
-    </button>
-  );
+  const card = (p: Preset) => {
+    const role = classifyPreset(p.id);
+    const mode = String((p.spec.experiment as Record<string, unknown>).mode);
+    const relatedIds = extractRelatedPresetIds(p.negative_control, p.id, presetIds);
+    const fallbackNoteKey = CONTROL_NOTE_KEY[p.id];
+    const modeLabel = mode === "reference" ? t("catalog.mode.reference") : t("catalog.mode.exploratory");
+
+    return (
+      <div
+        key={p.id}
+        role="button"
+        tabIndex={0}
+        data-testid={`preset-${p.id}`}
+        className={`card ${form?.preset.id === p.id ? "selected" : ""}`}
+        onClick={() => choosePreset(p)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            choosePreset(p);
+          }
+        }}
+      >
+        <strong>
+          {t(p.title_key)}
+          {role === "control" && <span className="badge badge-control">{t("catalog.control_badge")}</span>}
+          {role === "quick" && <span className="badge badge-quick">{t("catalog.quick_badge")}</span>}
+          {mode === "reference" && <span className="badge">{modeLabel}</span>}
+        </strong>
+        <span>{t(p.description_key)}</span>
+        {lang === "en" && p.expected_observation && (
+          <small className="muted">
+            {t("catalog.expected")}: {p.expected_observation}
+          </small>
+        )}
+        {relatedIds.length > 0 ? (
+          <div className="card-pair-row small muted">
+            <span>{role === "control" ? t("catalog.paired_main") : t("catalog.paired_control")}:</span>
+            {relatedIds.map((rid) => {
+              const target = presetById.get(rid);
+              if (!target) return null;
+              return (
+                <button
+                  key={rid}
+                  type="button"
+                  className="link-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    choosePreset(target);
+                  }}
+                >
+                  {t(target.title_key)} ({t("catalog.switch_control")})
+                </button>
+              );
+            })}
+          </div>
+        ) : fallbackNoteKey ? (
+          <small className="muted">
+            {t("catalog.paired_control")}: {t(fallbackNoteKey)}
+          </small>
+        ) : (
+          lang === "en" &&
+          p.negative_control && (
+            <small className="muted">
+              {t("catalog.negative_control")}: {p.negative_control}
+            </small>
+          )
+        )}
+        {q && <small className="muted">{titleOf(p.substrate)}</small>}
+      </div>
+    );
+  };
+
+  const renderCardList = (items: Preset[]) => {
+    const order = !q ? SUBGROUP_ORDER[selected] : undefined;
+    if (!order || items.length === 0) {
+      return <div className="cards">{items.map(card)}</div>;
+    }
+    const assigned = new Set<string>();
+    const sections = order.map((groupKey) => {
+      const groupItems = items.filter((p) => {
+        const g = presetSubgroup(p.substrate, p.id);
+        if (g === groupKey) {
+          assigned.add(p.id);
+          return true;
+        }
+        return false;
+      });
+      return { groupKey, groupItems };
+    });
+    const rest = items.filter((p) => !assigned.has(p.id));
+    return (
+      <>
+        {sections
+          .filter((s) => s.groupItems.length > 0)
+          .map((s) => (
+            <div key={s.groupKey} className="preset-subgroup">
+              <h3 className="subgroup-title">{t(s.groupKey)}</h3>
+              <div className="cards">{s.groupItems.map(card)}</div>
+            </div>
+          ))}
+        {rest.length > 0 && <div className="cards">{rest.map(card)}</div>}
+      </>
+    );
+  };
+
+  const filterCounts: Record<CatalogFilter, number> = {
+    main: mainHits.length,
+    all: baseHits.length,
+    quick: quickHits.length,
+    control: controlHits.length,
+  };
 
   return (
     <div className="catalog3">
@@ -228,8 +342,8 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
           onChange={(e) => setQuery(e.target.value)}
         />
         {grouped.map((c) => (
-          <div key={c.title} className="catalog-cat">
-            <div className="catalog-cat-title" title={c.note}>
+          <div key={c.id} className="catalog-cat">
+            <div className="catalog-cat-title" title={lang === "ja" ? c.note : ""}>
               {c.title}
             </div>
             {c.items.map((s) => {
@@ -243,7 +357,7 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
                   className={`substrate-item ${selected === s.slug && !q ? "active" : ""}`}
                   onClick={() => chooseSubstrate(s.slug)}
                 >
-                  <span>{g?.title ?? t(s.display_name_key)}</span>
+                  <span>{lang === "ja" ? (g?.title ?? t(s.display_name_key)) : t(s.display_name_key)}</span>
                   <span className="substrate-meta">
                     {g && <Stars level={g.level} />}
                     {gpu && <span className="badge badge-gpu">GPU</span>}
@@ -258,15 +372,15 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
       <section className="catalog-presets">
         {q ? (
           <h2>
-            {t("catalog.search_results")} <span className="muted small">({hits.length})</span>
+            {t("catalog.search_results")} <span className="muted small">({baseHits.length})</span>
           </h2>
         ) : (
           <>
             <h2>
-              {guide?.title ?? titleOf(selected)}
+              {titleOf(selected)}
               {guide && <Stars level={guide.level} />}
             </h2>
-            {guide && (
+            {guide && lang === "ja" && (
               <div className="substrate-intro" data-testid="substrate-intro">
                 <p>{guide.oneLine}</p>
                 <a href={`#/guide/${selected}`}>{t("catalog.open_guide")} →</a>
@@ -274,8 +388,32 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
             )}
           </>
         )}
-        <div className="cards">{hits.map(card)}</div>
-        {q && hits.length === 0 && <p className="muted">{t("catalog.no_results")}</p>}
+        <div className="filter-bar" role="group" aria-label="preset filter">
+          {(["main", "all", "quick", "control"] as CatalogFilter[]).map((fk) => (
+            <button
+              key={fk}
+              type="button"
+              data-testid={`catalog-filter-${fk}`}
+              className={`filter-pill ${filter === fk ? "active" : ""}`}
+              onClick={() => setFilter(fk)}
+            >
+              {t(`catalog.filter.${fk}`)} ({filterCounts[fk]})
+            </button>
+          ))}
+        </div>
+        {visibleHits.length > 0 ? renderCardList(visibleHits) : <p className="muted small">{t("catalog.no_presets_in_filter")}</p>}
+        {filter === "main" && controlHits.length > 0 && (
+          <details
+            className="control-drawer"
+            data-testid="catalog-controls-drawer"
+            open={drawerOpen}
+            onToggle={(e) => setDrawerOpen(e.currentTarget.open)}
+          >
+            <summary>{t("catalog.controls_drawer").replace("{count}", String(controlHits.length))}</summary>
+            {renderCardList(controlHits)}
+          </details>
+        )}
+        {q && baseHits.length === 0 && <p className="muted">{t("catalog.no_results")}</p>}
       </section>
 
       {form && (
@@ -284,8 +422,10 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
           <form className="form" onSubmit={submit} data-testid="create-form">
             <fieldset>
               <legend>
-                ExperimentSpec · {SUBSTRATE_GUIDE[form.preset.substrate]?.title ?? t(`substrate.${form.preset.substrate}`)} ·{" "}
-                <span className="mono">{String((form.preset.spec.experiment as Record<string, unknown>).mode)}</span>
+                {t("form.spec_legend")} · {titleOf(form.preset.substrate)} ·{" "}
+                {String((form.preset.spec.experiment as Record<string, unknown>).mode) === "reference"
+                  ? t("catalog.mode.reference")
+                  : t("catalog.mode.exploratory")}
               </legend>
               <div className="muted small form-preset">{t(form.preset.title_key)}</div>
               <label>
@@ -358,7 +498,7 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
               )}
             </fieldset>
             <fieldset>
-              <legend>ExecutionProfile</legend>
+              <legend>{t("form.compute_legend")}</legend>
               <div className="compute-note small" data-testid="compute-note">
                 {profileId === GPU_PROFILE && gpuBackend
                   ? t("compute.note.gpu").replace("{backend}", gpuBackend)

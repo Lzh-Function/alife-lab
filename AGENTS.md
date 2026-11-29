@@ -26,6 +26,7 @@ Read `docs/ALIFE_LAB_SPEC.md` before architecture changes and `docs/GIT_AND_ARTI
 9. Evidence levels E0–E4 distinguish visual curiosity from measured, reproduced, intervention-supported and externally checked findings.
 10. CPU-only setup/CI must remain viable even when GPU backends are unavailable.
 11. **GUI-first parity (mandatory user rule):** Never implement CLI/CUI-only features. Every dataset tool, comparative assay, chimera experiment, phase diagram, and operational workflow must be runnable and inspectable end-to-end from the React Web GUI (GUI-only features do not need to be mirrored to CLI).
+12. **User-friendly GUI copy without internal spec codes (mandatory user rule):** Never expose implementation-order/design-doc codes (`F1`–`F13c`, `S1`–`S7`, `P1`–`P7`, `H1`–`H6`, `Group A`–`E`, `Stage`/`Phase`/`Level` numbers, `実験 1/2/3`, `Exp. 1/2/3`) or raw internal/developer identifiers (`ExperimentSpec`, `ExecutionProfile`, `SweepSpec`, `MODEL_GRADED`, `SYNAPSE_GAP_JUNCTION`, `PlacedArtifact`, raw CLI command lines, raw option slugs, raw schema field names) in user-facing GUI text or guide content. Keep `frontend/src/lib/api.test.ts` UI copy cleanliness guards green.
 
 ## Source vs artifacts
 

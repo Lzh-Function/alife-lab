@@ -462,10 +462,10 @@ const BODY_LINKS: Record<Exclude<BodyLinkKey, null>, { labelJa: string; labelEn:
     detailEn: "Bilateral odor differences steer DNa01/02; antennal touch triggers grooming neuron DNg84.",
   },
   legs: {
-    labelJa: "6本の脚 ↔ DNp09 / DNa01-02 / MDN ＋ レベル1歩行器",
-    labelEn: "Six legs ↔ DNp09 / DNa01-02 / MDN + Level 1 CPG",
+    labelJa: "6本の脚 ↔ DNp09 / DNa01-02 / MDN ＋ 歩行器（CPG）",
+    labelEn: "Six legs ↔ DNp09 / DNa01-02 / MDN + Gait CPG",
     detailJa: "脳からの前進・旋回・後退指令を受け、手書きの3脚交代歩行器（CPG）とつまずき反射が脚を動かします。",
-    detailEn: "Descending commands modulate a hand-crafted tripod CPG and stumble reflex (Level 1).",
+    detailEn: "Descending commands modulate a hand-crafted tripod CPG and stumble reflex.",
   },
 };
 

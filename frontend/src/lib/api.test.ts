@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { bitAt, circleCells, popcount, unpackFrame, unpackFrames } from "./api";
-import { DICTIONARIES, MESSAGE_KEYS } from "../i18n";
+import { DICTIONARIES, MESSAGE_KEYS, translate } from "../i18n";
+import { GLOSSARY, METRIC_HELP, PARAM_HELP, SUBSTRATE_GUIDE } from "../guide/content";
+import {
+  CHOICE_LABEL_KEY,
+  CONTROL_NOTE_KEY,
+  DATASET_LABEL_KEY,
+  SUBGROUP_ORDER,
+  classifyPreset,
+  extractRelatedPresetIds,
+  presetSubgroup,
+  resolveChoiceLabel,
+} from "./catalogMeta";
 
 describe("frame decoding", () => {
   it("unpacks header and numpy.packbits payload (big-endian bit order)", () => {
@@ -72,5 +83,138 @@ describe("multi-frame decoding", () => {
     const frames = unpackFrames(buf.buffer);
     expect(frames.map((f) => f.header.tick)).toEqual([1, 2]);
     expect(frames.map((f) => popcount(f.bits))).toEqual([2, 8]);
+  });
+});
+
+const FORBIDDEN_DOC_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = [
+  { label: "F-stage code", regex: /\bF(?:[1-9]|1[0-3])(?:[a-dA-D]|-[AB])?\b/ },
+  { label: "S-stage code", regex: /(?<!B3\/)\bS[1-7]\b/ },
+  { label: "P-stage code", regex: /\bP[1-7]\b/ },
+  { label: "H-hypothesis code", regex: /\bH[1-6]\b/ },
+  { label: "Group code", regex: /\bGroup\s+[A-E]\b/ },
+  { label: "Stage code", regex: /\bStage\s+\d+\b/ },
+  { label: "Phase code", regex: /\bPhase\s+\d+\b/ },
+  { label: "Level code", regex: /\bLevel\s+\d+\b/ },
+  { label: "JA Level code", regex: /レベル\s*\d+/ },
+  { label: "JA Experiment number", regex: /実験\s*[1-3](?!本)/ },
+  { label: "EN Experiment number", regex: /\bExp\.\s*[1-3]\b/ },
+  {
+    label: "Raw internal identifier",
+    regex:
+      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects)\b/,
+  },
+  { label: "Source filename", regex: /LeniaND\.py/ },
+];
+
+function collectForbiddenHits(label: string, text: string): string[] {
+  const hits: string[] = [];
+  for (const rule of FORBIDDEN_DOC_PATTERNS) {
+    const m = rule.regex.exec(text);
+    if (m) hits.push(`${label} matched ${rule.label} (${JSON.stringify(m[0])}) in ${JSON.stringify(text)}`);
+  }
+  return hits;
+}
+
+describe("UI copy cleanliness", () => {
+  it("contains zero internal design-doc codes or raw developer jargon in JA and EN dictionaries", () => {
+    const violations: string[] = [];
+    for (const lang of ["ja", "en"] as const) {
+      for (const [key, val] of Object.entries(DICTIONARIES[lang])) {
+        violations.push(...collectForbiddenHits(`${lang}.${key}`, val));
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("contains zero internal design-doc codes in guide content, param help, metric help, and glossary", () => {
+    const violations: string[] = [];
+    for (const [slug, g] of Object.entries(SUBSTRATE_GUIDE)) {
+      const fields: Array<[string, string | string[]]> = [
+        ["title", g.title],
+        ["oneLine", g.oneLine],
+        ["what", g.what],
+        ["watch", g.watch],
+        ["tryThis", g.tryThis],
+        ["controls", g.controls],
+        ["canSay", g.canSay],
+        ["cannotSay", g.cannotSay],
+      ];
+      for (const [fname, raw] of fields) {
+        const items = Array.isArray(raw) ? raw : [raw];
+        for (const item of items) violations.push(...collectForbiddenHits(`guide.${slug}.${fname}`, item));
+      }
+    }
+    for (const [k, v] of Object.entries(PARAM_HELP)) violations.push(...collectForbiddenHits(`param.${k}`, v));
+    for (const [k, v] of Object.entries(METRIC_HELP)) violations.push(...collectForbiddenHits(`metric.${k}`, v));
+    for (const entry of GLOSSARY) {
+      violations.push(...collectForbiddenHits(`glossary.term`, entry.term));
+      violations.push(...collectForbiddenHits(`glossary.text`, entry.text));
+    }
+    expect(violations).toEqual([]);
+  });
+});
+
+describe("catalogMeta", () => {
+  it("never misclassifies empirical main presets as comparison controls", () => {
+    const mainOrQuick = [
+      "connectome_microns_mm3",
+      "connectome_h01_cortex",
+      "connectome_celegans_302",
+      "connectome_fly_larva_l1",
+      "connectome_platynereis_3d",
+      "connectome_ciona_larva",
+      "connectome_chimera_worm_fly_mb",
+      "cultural_world_baseline",
+      "fly_embodied_flywire",
+      "worm_embodied_crawl",
+    ];
+    for (const id of mainOrQuick) {
+      expect(classifyPreset(id)).not.toBe("control");
+    }
+
+    const trueControls = [
+      "connectome_microns_mm3_shuffled",
+      "connectome_h01_cortex_shuffled",
+      "cultural_world_genetic_only",
+      "cultural_world_no_composition",
+      "fly_embodied_flywire_shuffled",
+      "protocell_no_membrane",
+      "search_lenia_qd_cma",
+    ];
+    for (const id of trueControls) {
+      expect(classifyPreset(id)).toBe("control");
+    }
+  });
+
+  it("extracts companion preset IDs cleanly without including self", () => {
+    const allIds = new Set(["connectome_microns_mm3", "connectome_microns_mm3_shuffled", "bff_reference", "bff_no_execution", "bff_no_mutation"]);
+    expect(extractRelatedPresetIds("connectome_microns_mm3_shuffled", "connectome_microns_mm3", allIds)).toEqual([
+      "connectome_microns_mm3_shuffled",
+    ]);
+    expect(extractRelatedPresetIds("connectome_microns_mm3", "connectome_microns_mm3", allIds)).toEqual([]);
+    expect(extractRelatedPresetIds("presets bff_no_execution (no execution) and bff_no_mutation", "bff_reference", allIds)).toEqual([
+      "bff_no_execution",
+      "bff_no_mutation",
+    ]);
+  });
+
+  it("references valid JA and EN i18n keys across all metadata tables", () => {
+    const jaDict = DICTIONARIES.ja as Record<string, string>;
+    const enDict = DICTIONARIES.en as Record<string, string>;
+    const referencedKeys = [
+      ...Object.values(DATASET_LABEL_KEY),
+      ...Object.values(CHOICE_LABEL_KEY),
+      ...Object.values(CONTROL_NOTE_KEY),
+      ...Object.values(SUBGROUP_ORDER).flat(),
+    ];
+    for (const k of referencedKeys) {
+      expect(jaDict[k], `missing JA key: ${k}`).toBeTruthy();
+      expect(enDict[k], `missing EN key: ${k}`).toBeTruthy();
+    }
+
+    expect(resolveChoiceLabel("f13c", (k) => translate("ja", k))).not.toBe("f13c");
+    expect(resolveChoiceLabel("level2_vnc", (k) => translate("en", k))).not.toBe("level2_vnc");
+    expect(SUBGROUP_ORDER.connectome).toContain(presetSubgroup("connectome", "connectome_microns_mm3"));
+    expect(SUBGROUP_ORDER.fly_embodied).toContain(presetSubgroup("fly_embodied", "fly_embodied_banc_vnc"));
   });
 });

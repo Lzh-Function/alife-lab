@@ -33,7 +33,13 @@ export function Library({ onOpen }: { onOpen: (runId: string) => void }) {
                 <StateBadge state={r.state} />
               </td>
               <td>{r.tick}</td>
-              <td>{r.effective_mode}</td>
+              <td>
+                {r.effective_mode === "reference"
+                  ? t("catalog.mode.reference")
+                  : r.effective_mode === "exploratory"
+                    ? t("catalog.mode.exploratory")
+                    : r.effective_mode}
+              </td>
               <td className="mono small">{r.parent_run_id ?? ""}</td>
               <td>{new Date(r.created_at * 1000).toLocaleString(lang)}</td>
               <td>

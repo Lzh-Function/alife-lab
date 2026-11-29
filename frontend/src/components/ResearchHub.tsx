@@ -12,6 +12,7 @@ import {
   type ResearchJobDetail,
   type ResearchToolSpec,
 } from "../lib/api";
+import { resolveChoiceLabel } from "../lib/catalogMeta";
 import { useT } from "../i18n";
 
 type HubTab = "tools" | "datasets" | "jobs";
@@ -204,7 +205,7 @@ function ChimeraView({ data }: { data: Record<string, unknown> }) {
                 color: "#fff",
               }}
             >
-              {ok ? "PASS" : "FAIL"} · {k}
+              {ok ? t("research.view.pass") : t("research.view.fail")} · {k}
             </span>
           ))}
         </div>
@@ -433,7 +434,7 @@ function CulturalSocialAssayView({ data }: { data: Record<string, unknown> }) {
             marginLeft: 0,
           }}
         >
-          {allPassed ? "PASS" : "FAIL"} · all_checks_passed
+          {allPassed ? t("research.view.overall_pass") : t("research.view.overall_fail")}
         </span>
         {typeof data.preset_name === "string" && <span className="mono muted">{data.preset_name}</span>}
         {data.steps !== undefined && <span className="mono muted">steps={String(data.steps)}</span>}
@@ -458,7 +459,7 @@ function CulturalSocialAssayView({ data }: { data: Record<string, unknown> }) {
                     marginLeft: 0,
                   }}
                 >
-                  {ok ? "PASS" : "FAIL"} · {k}
+                  {ok ? t("research.view.pass") : t("research.view.fail")} · {k}
                 </span>
               );
             })}
@@ -743,7 +744,7 @@ function MicronsLikeToLikeView({ data }: { data: Record<string, unknown> }) {
     <div data-testid="result-microns-like-to-like">
       <dl className="stats small mono">
         <dt>dataset</dt>
-        <dd>{String(data.dataset_id ?? "microns_mm3")}</dd>
+        <dd>{resolveChoiceLabel(String(data.dataset_id ?? "microns_mm3"), t)}</dd>
         <dt>matched_neurons</dt>
         <dd>{Number(data.matched_neurons ?? 0).toLocaleString()}</dd>
         <dt>valid_ori_neurons</dt>
@@ -761,7 +762,7 @@ function MicronsLikeToLikeView({ data }: { data: Record<string, unknown> }) {
             className="badge"
             style={{ background: ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
           >
-            {ok ? "PASS" : "FAIL"} · {k}
+            {ok ? t("research.view.pass") : t("research.view.fail")} · {k}
           </span>
         ))}
       </div>
@@ -817,7 +818,7 @@ function MicronsVisualFitView({ data }: { data: Record<string, unknown> }) {
     <div data-testid="result-microns-visual-fit">
       <dl className="stats small mono">
         <dt>dataset</dt>
-        <dd>{String(data.dataset_id ?? "microns_mm3")}</dd>
+        <dd>{resolveChoiceLabel(String(data.dataset_id ?? "microns_mm3"), t)}</dd>
         <dt>backend</dt>
         <dd>{String(data.backend ?? "numpy")}</dd>
         <dt>peak_vram</dt>
@@ -835,7 +836,7 @@ function MicronsVisualFitView({ data }: { data: Record<string, unknown> }) {
             className="badge"
             style={{ background: ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
           >
-            {ok ? "PASS" : "FAIL"} · {k}
+            {ok ? t("research.view.pass") : t("research.view.fail")} · {k}
           </span>
         ))}
       </div>
@@ -920,7 +921,7 @@ function CortexCompareView({ data }: { data: Record<string, unknown> }) {
             className="badge"
             style={{ background: ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
           >
-            {ok ? "PASS" : "FAIL"} · {k}
+            {ok ? t("research.view.pass") : t("research.view.fail")} · {k}
           </span>
         ))}
       </div>
@@ -1134,7 +1135,7 @@ function ResearchResultView({ job }: { job: ResearchJobDetail }) {
                         className="badge"
                         style={{ background: ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
                       >
-                        {ok ? "PASS" : "FAIL"} · {k}
+                        {ok ? t("research.view.pass") : t("research.view.fail")} · {k}
                       </span>
                     );
                   })}
@@ -1183,6 +1184,7 @@ export function ResearchHub() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<HubTab>("tools");
   const [category, setCategory] = useState<Category>("all");
+  const [toolQuery, setToolQuery] = useState("");
   const [selectedToolId, setSelectedToolId] = useState<string>("connectome_compare_species");
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
@@ -1208,10 +1210,14 @@ export function ResearchHub() {
   });
 
   const tools = useMemo(() => catalogQ.data ?? [], [catalogQ.data]);
-  const filteredTools = useMemo(
-    () => (category === "all" ? tools : tools.filter((x) => x.category === category)),
-    [tools, category],
-  );
+  const filteredTools = useMemo(() => {
+    const byCat = category === "all" ? tools : tools.filter((x) => x.category === category);
+    const q = toolQuery.trim().toLowerCase();
+    if (!q) return byCat;
+    return byCat.filter((x) =>
+      [t(x.title_key as never), t(x.description_key as never), x.id].join(" ").toLowerCase().includes(q),
+    );
+  }, [tools, category, toolQuery, t]);
   const selectedTool = useMemo(
     () => tools.find((x) => x.id === selectedToolId) ?? filteredTools[0] ?? null,
     [tools, filteredTools, selectedToolId],
@@ -1342,25 +1348,41 @@ export function ResearchHub() {
 
           <div className="grid2" style={{ gridTemplateColumns: "minmax(240px, 340px) 1fr", alignItems: "start" }}>
             <div className="panel" style={{ maxHeight: "34rem", overflowY: "auto" }}>
-              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.35rem" }}>
-                {filteredTools.map((tool) => (
-                  <li key={tool.id}>
-                    <button
-                      type="button"
-                      data-testid={`tool-item-${tool.id}`}
-                      className={selectedTool?.id === tool.id ? "" : "ghost"}
-                      style={{ width: "100%", textAlign: "left", display: "block" }}
-                      onClick={() => setSelectedToolId(tool.id)}
-                    >
-                      <div style={{ fontWeight: 600 }}>
-                        {t(tool.title_key as never)}{" "}
-                        {tool.gpu_optional && <span className="badge small">GPU</span>}
-                      </div>
-                      <div className="small muted mono">{tool.cli_command.join(" ")}</div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <input
+                type="search"
+                className="catalog-search"
+                data-testid="research-tool-search"
+                placeholder={t("research.search_placeholder")}
+                value={toolQuery}
+                onChange={(e) => setToolQuery(e.target.value)}
+                style={{ marginBottom: "0.45rem" }}
+              />
+              <div className="small muted" style={{ marginBottom: "0.4rem" }}>
+                {t("research.tool_count").replace("{count}", String(filteredTools.length))}
+              </div>
+              {filteredTools.length === 0 ? (
+                <p className="muted small">{t("research.no_tools")}</p>
+              ) : (
+                <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.35rem" }}>
+                  {filteredTools.map((tool) => (
+                    <li key={tool.id}>
+                      <button
+                        type="button"
+                        data-testid={`tool-item-${tool.id}`}
+                        className={selectedTool?.id === tool.id ? "" : "ghost"}
+                        style={{ width: "100%", textAlign: "left", display: "block" }}
+                        onClick={() => setSelectedToolId(tool.id)}
+                      >
+                        <div style={{ fontWeight: 600 }}>
+                          {t(tool.title_key as never)}{" "}
+                          {tool.gpu_optional && <span className="badge small">GPU</span>}
+                        </div>
+                        <div className="small muted tool-desc-preview">{t(tool.description_key as never)}</div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div>
@@ -1395,7 +1417,7 @@ export function ResearchHub() {
                             >
                               {p.choices.map((ch) => (
                                 <option key={ch} value={ch}>
-                                  {ch}
+                                  {resolveChoiceLabel(ch, t)}
                                 </option>
                               ))}
                             </select>
@@ -1465,7 +1487,10 @@ export function ResearchHub() {
               <tbody>
                 {(datasetsQ.data ?? []).map((ds) => (
                   <tr key={ds.dataset_id} data-testid={`ds-row-${ds.dataset_id}`}>
-                    <td className="mono">{ds.dataset_id}</td>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{resolveChoiceLabel(ds.dataset_id, t)}</div>
+                      <div className="small muted mono">{ds.dataset_id}</div>
+                    </td>
                     <td>{ds.kind === "empirical" ? t("research.datasets.empirical") : t("research.datasets.synthetic")}</td>
                     <td className="mono">{ds.species}</td>
                     <td>
@@ -1521,7 +1546,7 @@ export function ResearchHub() {
           {dsSummary && (
             <div className="panel" data-testid="ds-summary-view" style={{ marginTop: "0.8rem" }}>
               <h4>
-                {dsSummary.dataset_id} — {t("research.datasets.summary")}
+                {resolveChoiceLabel(dsSummary.dataset_id, t)} — {t("research.datasets.summary")}
               </h4>
               {dsSummary.reference_checks.length > 0 && (
                 <div className="toolbar small" style={{ marginBottom: "0.5rem", flexWrap: "wrap" }}>
@@ -1531,7 +1556,7 @@ export function ResearchHub() {
                       className="badge"
                       style={{ background: c.ok ? "var(--accent)" : "var(--danger)", color: "#fff" }}
                     >
-                      {c.ok ? "PASS" : "FAIL"} · {c.name}
+                      {c.ok ? t("research.view.pass") : t("research.view.fail")} · {c.name}
                     </span>
                   ))}
                 </div>
@@ -1545,8 +1570,8 @@ export function ResearchHub() {
           {dsVerify && (
             <div className="panel" data-testid="ds-verify-view" style={{ marginTop: "0.8rem" }}>
               <h4>
-                {dsVerify.dataset_id} — SHA-256{" "}
-                <span className="badge">{dsVerify.report.ok ? "OK" : "FAILED"}</span>
+                {resolveChoiceLabel(dsVerify.dataset_id, t)} — SHA-256{" "}
+                <span className="badge">{dsVerify.report.ok ? t("research.view.pass") : t("research.view.fail")}</span>
               </h4>
               <pre className="small mono" style={{ maxHeight: "16rem", overflow: "auto" }}>
                 {JSON.stringify(dsVerify.report, null, 2)}

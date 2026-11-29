@@ -145,7 +145,7 @@ function SweepForm({ onCreated }: { onCreated: (id: string) => void }) {
     <form className="form" onSubmit={submit} data-testid="sweep-form">
       <h2>{t("sweep.create")}</h2>
       <fieldset>
-        <legend>SweepSpec</legend>
+        <legend>{t("sweep.spec_legend")}</legend>
         <label>
           {t("form.name")}
           <input data-testid="sweep-name" value={name} onChange={(e) => setName(e.target.value)} />
