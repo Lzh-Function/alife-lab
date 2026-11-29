@@ -93,8 +93,8 @@ def render_frame(state: CivilizationWorldState) -> tuple[dict[str, Any], bytes]:
     # Draw Citizens (3x3 dots color-coded by cultural provenance)
     a = state.agents
     if a.n > 0:
-        px = np.floor(a.x / w * size).astype(np.int64) % size
-        py = np.floor(a.y / h * size).astype(np.int64) % size
+        apx = np.floor(a.x / w * size).astype(np.int64) % size
+        apy = np.floor(a.y / h * size).astype(np.int64) % size
         for k in range(a.n):
             slots = a.skills[k]
             if not slots:
@@ -105,8 +105,8 @@ def render_frame(state: CivilizationWorldState) -> tuple[dict[str, Any], bytes]:
                 col = (0.96, 0.36, 0.88)  # magenta: social/library learner
             else:
                 col = (1.00, 0.74, 0.16)  # amber: inventor
-            y0, y1 = max(0, int(py[k]) - 1), min(size, int(py[k]) + 2)
-            x0, x1 = max(0, int(px[k]) - 1), min(size, int(px[k]) + 2)
+            y0, y1 = max(0, int(apy[k]) - 1), min(size, int(apy[k]) + 2)
+            x0, x1 = max(0, int(apx[k]) - 1), min(size, int(apx[k]) + 2)
             img[y0:y1, x0:x1] = col
 
     data = np.rint(np.clip(img, 0.0, 1.0) * 255.0).astype(np.uint8).tobytes()
