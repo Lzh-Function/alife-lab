@@ -41,6 +41,7 @@ ALWAYS_COMPUTED = {
     "search": set(),
     "connectome": set(),
     "cultural_world": {"population"},
+    "civilization_world": {"population"},
     "worm_embodied": set(),
 }
 UNIT_NOTE = (

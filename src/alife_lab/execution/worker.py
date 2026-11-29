@@ -270,7 +270,10 @@ class _Worker:
         interval = self.spec.experiment.runner.checkpoint_interval
         if self.tick % interval == 0:
             self.checkpoint("periodic")
-        if self.tick >= self.spec.experiment.runner.max_steps:
+        if (
+            self.spec.experiment.runner.max_steps > 0
+            and self.tick >= self.spec.experiment.runner.max_steps
+        ):
             self.checkpoint("final")
             raise _Stop("completed", "max_steps reached")
 
@@ -373,7 +376,10 @@ class _Worker:
         next_tick_due = time.monotonic()
         while True:
             now = time.monotonic()
-            if now - self.started_monotonic > self.limits.max_walltime_seconds:
+            if (
+                self.limits.max_walltime_seconds > 0
+                and now - self.started_monotonic > self.limits.max_walltime_seconds
+            ):
                 self.checkpoint("walltime")
                 raise _Stop("interrupted", "max_walltime_seconds reached")
             if self.running:

@@ -167,7 +167,7 @@ def _validate(
                 "the CPU; no GPU memory is used"
             )
     runner = spec.experiment.runner
-    if runner.checkpoint_interval > runner.max_steps:
+    if runner.max_steps > 0 and runner.checkpoint_interval > runner.max_steps:
         warnings.append("checkpoint_interval exceeds max_steps; only final checkpoint will exist")
     return ValidationReport(
         ok=not errors,

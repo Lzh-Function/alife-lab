@@ -33,6 +33,7 @@ function fieldsFor(substrate: string): FormField[] {
 }
 
 function defaultTpsFor(substrate: string): number {
+  if (substrate === "civilization_world") return 30;
   if (substrate === "cultural_world") return 20;
   if (substrate === "fly_embodied" || substrate === "fly_swarm") return 1000;
   if (substrate === "worm_embodied") return 30;
@@ -117,7 +118,9 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
   const gpuPolicy = requiredPolicy(manifest?.backend_numeric_policies, anyGpuBackend);
   const gpuCompatible = !gpuPolicy || gpuPolicy === presetPolicy || OVERRIDABLE_POLICIES[presetPolicy ?? ""] === gpuPolicy;
   const gpuBackend = gpuCompatible ? anyGpuBackend : null;
-  const autoProfile = computeMode === "gpu" && gpuBackend ? GPU_PROFILE : CPU_PROFILE;
+  const isEndless = form !== null && Number(form.values["runner.max_steps"]) === 0;
+  const hasEndlessProfile = (profiles.data ?? []).some((p) => p.id === "local_endless" && p.implemented);
+  const autoProfile = isEndless && hasEndlessProfile ? "local_endless" : computeMode === "gpu" && gpuBackend ? GPU_PROFILE : CPU_PROFILE;
   const profileId = form?.profile_override ?? autoProfile;
   const policy = profileId === GPU_PROFILE ? requiredPolicy(manifest?.backend_numeric_policies, gpuBackend) : null;
   const policyOverride = policy && presetPolicy !== policy ? policy : null;
@@ -475,9 +478,28 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
                       min={f.min}
                       max={f.max}
                       step={f.kind === "int" ? 1 : "any"}
+                      disabled={f.path === "runner.max_steps" && Number(form.values[f.path]) === 0}
                       value={String(form.values[f.path] ?? "")}
                       onChange={(e) => setValue(f.path, e.target.value === "" ? "" : Number(e.target.value))}
                     />
+                  )}
+                  {f.path === "runner.max_steps" && form.preset.substrate !== "search" && (
+                    <span className="inline small muted" style={{ marginTop: "0.25rem", display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                      <input
+                        type="checkbox"
+                        data-testid="toggle-endless-mode"
+                        checked={Number(form.values["runner.max_steps"]) === 0}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setValue("runner.max_steps", 0);
+                          } else {
+                            const orig = Number(getPath(form.preset.spec.experiment as Record<string, unknown>, "runner.max_steps"));
+                            setValue("runner.max_steps", orig > 0 ? orig : 5000);
+                          }
+                        }}
+                      />
+                      {t("form.endless_mode")}
+                    </span>
                   )}
                 </label>
               ))}

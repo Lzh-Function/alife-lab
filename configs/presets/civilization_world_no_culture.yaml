@@ -1,0 +1,20 @@
+preset:
+  id: civilization_world_no_culture
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_no_culture.title
+  description_key: preset.civilization_world_no_culture.description
+  overrides:
+    experiment:
+      name: Civilization World Genetic Only
+      dynamics:
+        culture:
+          allow_culture: false
+          allow_composition: false
+          allow_exchange: false
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Citizens rely purely on genetic evolution and individual trial-and-error without cultural
+    skills, libraries, or barter exchange, isolating the contribution of cumulative culture.
+  negative_control: civilization_world_endless

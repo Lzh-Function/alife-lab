@@ -501,6 +501,11 @@ export const api = {
     if (opts.tick !== undefined) params.set("tick", String(opts.tick));
     return request<import("../components/InspectorPanel").Inspection>("GET", `/experiments/${id}/inspect?${params.toString()}`);
   },
+  inspectCivilization: (id: string, tick?: number) => {
+    const params = new URLSearchParams({ x: "0", y: "0" });
+    if (tick !== undefined) params.set("tick", String(tick));
+    return request<CivilizationInspection>("GET", `/experiments/${id}/inspect?${params.toString()}`);
+  },
   connectomeMeta: (datasetId: string) => request<ConnectomeMeta>("GET", `/connectome/${encodeURIComponent(datasetId)}/meta`),
   connectomeCells: (
     datasetId: string,
@@ -886,4 +891,87 @@ export interface CulturalGraphInspection extends Inspection {
   exchange_enabled: boolean;
   social_summary: CulturalSocialSummary;
   cultural_graph: CulturalGraphData;
+}
+
+export interface CivilizationClimateInfo {
+  epoch: "temperate" | "abundance" | "drought" | "ice_age" | "mineral_surge" | string;
+  fertility_mult: number;
+  metabolism_mult: number;
+  mineral_mult: number;
+  temp_index: number;
+  override: string | null;
+}
+
+export interface CivilizationChronicleEvent {
+  event_id: number;
+  tick: number;
+  era: number;
+  kind: string;
+  detail: Record<string, unknown>;
+}
+
+export interface CivilizationSummary {
+  population: number;
+  era: number;
+  structures: number;
+  granaries: number;
+  workshops: number;
+  libraries: number;
+  ruins: number;
+  ruin_excavations: number;
+  ruin_rediscoveries: number;
+  road_coverage: number;
+  trade_count: number;
+  best_depth: number;
+  registry_size: number;
+}
+
+export interface CivilizationSkillInfo {
+  skill_id: number;
+  mode: string;
+  uses: number;
+  depth: number;
+  efficiency: number;
+  ops: string[];
+}
+
+export interface CivilizationAgentInfo {
+  id: number;
+  parent: number;
+  age: number;
+  energy: number;
+  inv_a: number;
+  inv_b: number;
+  skills: CivilizationSkillInfo[];
+}
+
+export interface CivilizationInspection {
+  substrate: "civilization_world";
+  tick: number;
+  era: number;
+  climate: CivilizationClimateInfo;
+  exchange_enabled: boolean;
+  ledger_residuals: Record<string, number>;
+  summary: CivilizationSummary;
+  structures: Array<{
+    struct_id: number;
+    kind: string;
+    x: number;
+    y: number;
+    era_built: number;
+    uses: number;
+    inscribed_skills: number[];
+  }>;
+  ruins: Array<{
+    ruin_id: number;
+    original_kind: string;
+    x: number;
+    y: number;
+    era_built: number;
+    age_ticks: number;
+    excavations: number;
+    inscribed_skills: number[];
+  }>;
+  chronicle: CivilizationChronicleEvent[];
+  civ_agent?: CivilizationAgentInfo;
 }

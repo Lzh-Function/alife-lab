@@ -131,6 +131,23 @@ export interface Inspection extends Omit<Partial<SearchInspection>, "region"> {
       uses: number;
     }>;
   } | null;
+  // civilization_world
+  civ_agent?: {
+    id: number;
+    parent: number;
+    age: number;
+    energy: number;
+    inv_a: number;
+    inv_b: number;
+    skills: Array<{
+      skill_id: number;
+      mode: string;
+      uses: number;
+      depth: number;
+      efficiency: number;
+      ops: string[];
+    }>;
+  } | null;
   // protocell
   field?: { food: number; waste: number };
   protocell?: {
@@ -443,6 +460,51 @@ export function InspectorPanel({
                       </p>
                     </>
                   )}
+                </>
+              ) : (
+                <p className="muted small">{t("inspector.none")}</p>
+              )}
+            </div>
+          )}
+          {data.substrate === "civilization_world" && (
+            <div data-testid="inspector-civilization-world">
+              {data.civ_agent ? (
+                <>
+                  <h4>{t("inspector.civ.title")}</h4>
+                  <dl className="stats small">
+                    <dt>{t("inspector.cultural.id")}</dt>
+                    <dd className="mono">
+                      #{data.civ_agent.id} ({t("inspector.cultural.parent")}{" "}
+                      {data.civ_agent.parent >= 0 ? `#${data.civ_agent.parent}` : "—"}) ·{" "}
+                      {t("inspector.cultural.age")} {data.civ_agent.age}
+                    </dd>
+                    <dt>{t("inspector.cultural.energy")}</dt>
+                    <dd className="mono">{data.civ_agent.energy.toFixed(3)}</dd>
+                    <dt>{t("inspector.cultural.inventory")}</dt>
+                    <dd className="mono">
+                      A={data.civ_agent.inv_a.toFixed(3)} · B={data.civ_agent.inv_b.toFixed(3)}
+                    </dd>
+                  </dl>
+                  <details open>
+                    <summary>
+                      {t("inspector.civ.skills")} ({data.civ_agent.skills.length})
+                    </summary>
+                    {data.civ_agent.skills.length === 0 ? (
+                      <p className="muted small">{t("inspector.civ.no_skills")}</p>
+                    ) : (
+                      <ul className="list small">
+                        {data.civ_agent.skills.map((sk) => {
+                          const mk = `inspector.civ.mode.${sk.mode}`;
+                          const modeLabel = t(mk) !== mk ? t(mk) : sk.mode;
+                          return (
+                            <li key={sk.skill_id} className="mono">
+                              #{sk.skill_id} (d={sk.depth}, eff={sk.efficiency.toFixed(2)}, uses={sk.uses}) · {modeLabel}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </details>
                 </>
               ) : (
                 <p className="muted small">{t("inspector.none")}</p>

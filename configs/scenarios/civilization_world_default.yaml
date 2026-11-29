@@ -1,0 +1,102 @@
+schema_version: 1
+experiment:
+  name: Endless Civilization World
+  mode: exploratory
+  substrate: civilization_world
+  seed: 42
+  world:
+    width: 40.0
+    height: 40.0
+    resolution: 40
+    boundary: periodic
+    terrain_roughness: 0.55
+    climate_mode: dynamic_epochs
+    epoch_period: 600
+  initialization:
+    count: 64
+  dynamics:
+    clock_unit: tick
+    numeric_policy: float64_numpy
+    genetic_evolution: true
+    lifetime_learning: true
+    ecology:
+      food_capacity: 4.0
+      food_inflow: 0.042
+      food_decay: 0.018
+      material_a_capacity: 3.2
+      material_a_inflow: 0.045
+      material_a_decay: 0.008
+      material_b_capacity: 3.2
+      material_b_inflow: 0.045
+      material_b_decay: 0.008
+      interdependent_biomes: true
+      allow_migration_reseed: true
+      reseed_wait_ticks: 60
+      reseed_count: 20
+    structures:
+      allow_structures: true
+      allow_roads: true
+      allow_ruins: true
+      road_deposition: 0.024
+      road_decay: 0.0032
+      road_speed_bonus: 0.60
+      build_cost_a: 0.55
+      build_cost_b: 0.55
+      max_structures: 36
+      max_ruins: 48
+      structure_idle_ticks: 150
+      ruin_lifetime: 4000
+    culture:
+      allow_culture: true
+      allow_composition: true
+      allow_exchange: true
+      max_skills_per_agent: 6
+      invention_prob: 0.03
+      improvement_prob: 0.05
+      composition_prob: 0.05
+      transmission_cost: 0.015
+      transmission_range: 4.5
+      exchange_range: 5.5
+      exchange_lot: 0.25
+      specialization_bonus: 0.35
+    controller:
+      kind: mlp
+      hidden_units: 16
+      learning_rate: 0.04
+      mutation_sigma: 0.08
+    initial_energy: 5.5
+    metabolism: 0.042
+    move_cost: 0.016
+    reproduce_threshold: 9.5
+    max_age: 360
+    max_population: 280
+    compaction_interval: 200
+  runner:
+    max_steps: 0
+    checkpoint_interval: 1000
+  observations:
+    metrics:
+      - population
+      - era
+      - births
+      - deaths
+      - mean_energy
+      - resource_ledger_residual
+      - climate_temp_index
+      - climate_fertility
+      - road_coverage
+      - mean_road_intensity
+      - active_structures
+      - granaries
+      - workshops
+      - libraries
+      - active_ruins
+      - ruin_excavations
+      - ruin_rediscoveries
+      - mean_skills_per_agent
+      - knowledge_diversity
+      - skill_retention_after_death
+      - improvement_depth
+      - tech_utility
+      - trade_count
+      - division_of_labor_index

@@ -1,0 +1,16 @@
+preset:
+  id: civilization_world_endless
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_endless.title
+  description_key: preset.civilization_world_endless.description
+  overrides:
+    experiment:
+      name: Endless Civilization World
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Citizens forge trails into roads, construct granaries, workshops and libraries across
+    topographic biomes, trade specialized resources, weather shifting climate epochs, and
+    excavate ancient ruins left behind by earlier eras to rediscover lost skills.
+  negative_control: civilization_world_no_ruins

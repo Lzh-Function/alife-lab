@@ -19,6 +19,7 @@ import { AssayResult, type AssayResultData } from "./AssayResult";
 import { SpeciesChart } from "./SpeciesChart";
 import { ConnectomePanel } from "./ConnectomePanel";
 import { CulturalGraphPanel } from "./CulturalGraphPanel";
+import { CivilizationPanel } from "./CivilizationPanel";
 
 const LIVE = new Set(["starting", "running", "pausing", "paused", "resuming"]);
 const MAX_ROWS = 600;
@@ -582,6 +583,14 @@ export function LiveLab({ runId, onOpenComparison }: { runId: string; onOpenComp
         )}
         {summary.substrate === "cultural_world" && (
           <CulturalGraphPanel runId={runId} tick={tick ?? summary.clock.value} live={live} />
+        )}
+        {summary.substrate === "civilization_world" && (
+          <CivilizationPanel
+            runId={runId}
+            tick={tick ?? summary.clock.value}
+            live={live}
+            onIntervene={onIntervene}
+          />
         )}
         {trace && <BffDebugger trace={trace} onClose={() => setTrace(null)} />}
         {assay && <AssayResult result={assay} onClose={() => setAssay(null)} />}

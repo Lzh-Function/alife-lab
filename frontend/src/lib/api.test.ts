@@ -94,6 +94,8 @@ const FORBIDDEN_DOC_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = 
   { label: "Group code", regex: /\bGroup\s+[A-E]\b/ },
   { label: "Stage code", regex: /\bStage\s+\d+\b/ },
   { label: "Phase code", regex: /\bPhase\s+\d+\b/ },
+  { label: "Slice code", regex: /\bSlice\s+\d+\b/ },
+  { label: "ADR code", regex: /\bADR\s+\d+\b/ },
   { label: "Level code", regex: /\bLevel\s+\d+\b/ },
   { label: "JA Level code", regex: /レベル\s*\d+/ },
   { label: "JA Experiment number", regex: /実験\s*[1-3](?!本)/ },
@@ -101,7 +103,7 @@ const FORBIDDEN_DOC_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = 
   {
     label: "Raw internal identifier",
     regex:
-      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects)\b/,
+      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants)\b/,
   },
   { label: "Source filename", regex: /LeniaND\.py/ },
 ];

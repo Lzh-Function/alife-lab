@@ -1,0 +1,18 @@
+preset:
+  id: civilization_world_no_ruins
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_no_ruins.title
+  description_key: preset.civilization_world_no_ruins.description
+  overrides:
+    experiment:
+      name: Civilization World Without Ruins
+      dynamics:
+        structures:
+          allow_ruins: false
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Abandoned structures dissolve directly back into the soil without leaving excavatable ruins,
+    isolating how archaeological memory affects post-collapse civilizational recovery.
+  negative_control: civilization_world_endless

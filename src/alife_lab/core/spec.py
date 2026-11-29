@@ -77,7 +77,7 @@ class DynamicsSpec(_Frozen):
 
 
 class RunnerSpec(_Frozen):
-    max_steps: Annotated[int, Field(ge=1, le=MAX_STEPS)] = 1000
+    max_steps: Annotated[int, Field(ge=0, le=MAX_STEPS)] = 1000
     checkpoint_interval: Annotated[int, Field(ge=1, le=MAX_STEPS)] = 100
 
 
@@ -88,7 +88,7 @@ class ObservationSpec(_Frozen):
     metrics: tuple[KnownMetric, ...] = ("alive_cell_count",)
 
 
-_NAME = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9_.\- ]+$")]
+_NAME = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f/\\]+$")]
 _SEED = Annotated[int, Field(ge=0, lt=2**63)]
 
 
@@ -2548,6 +2548,183 @@ class WormEmbodiedExperiment(_Frozen):
         return self
 
 
+# --------------------------------------------------------------------------- #
+# Civilization World (endless terrain, climate epochs, roads, structures, ruins)
+# --------------------------------------------------------------------------- #
+
+MAX_CIV_AGENTS = 1000
+MAX_CIV_RES = 80
+ClimateMode = Literal["dynamic_epochs", "stationary"]
+CivControllerKind = Literal["mlp", "connectome_motif", "connectome_shuffled"]
+
+
+class CivilizationWorldWorld(_Frozen):
+    width: Annotated[float, Field(ge=16.0, le=200.0)] = 40.0
+    height: Annotated[float, Field(ge=16.0, le=200.0)] = 40.0
+    resolution: Annotated[int, Field(ge=16, le=MAX_CIV_RES)] = 40
+    boundary: Literal["periodic"] = "periodic"
+    terrain_roughness: Annotated[float, Field(ge=0.0, le=1.0)] = 0.55
+    climate_mode: ClimateMode = "dynamic_epochs"
+    epoch_period: Annotated[int, Field(ge=40, le=100_000)] = 600
+
+
+class CivilizationWorldEcology(_Frozen):
+    food_capacity: Annotated[float, Field(gt=0.0, le=50.0)] = 4.0
+    food_inflow: Annotated[float, Field(ge=0.0, le=5.0)] = 0.042
+    food_decay: Annotated[float, Field(ge=0.0, le=0.5)] = 0.018
+    material_a_capacity: Annotated[float, Field(gt=0.0, le=50.0)] = 3.2
+    material_a_inflow: Annotated[float, Field(ge=0.0, le=5.0)] = 0.045
+    material_a_decay: Annotated[float, Field(ge=0.0, le=0.5)] = 0.008
+    material_b_capacity: Annotated[float, Field(gt=0.0, le=50.0)] = 3.2
+    material_b_inflow: Annotated[float, Field(ge=0.0, le=5.0)] = 0.045
+    material_b_decay: Annotated[float, Field(ge=0.0, le=0.5)] = 0.008
+    interdependent_biomes: bool = True
+    allow_migration_reseed: bool = True
+    reseed_wait_ticks: Annotated[int, Field(ge=1, le=5000)] = 60
+    reseed_count: Annotated[int, Field(ge=4, le=120)] = 20
+
+
+class CivilizationWorldStructures(_Frozen):
+    allow_structures: bool = True
+    allow_roads: bool = True
+    allow_ruins: bool = True
+    road_deposition: Annotated[float, Field(ge=0.0, le=0.5)] = 0.024
+    road_decay: Annotated[float, Field(ge=0.0, le=0.1)] = 0.0032
+    road_speed_bonus: Annotated[float, Field(ge=0.0, le=0.9)] = 0.60
+    build_cost_a: Annotated[float, Field(gt=0.0, le=10.0)] = 0.55
+    build_cost_b: Annotated[float, Field(gt=0.0, le=10.0)] = 0.55
+    max_structures: Annotated[int, Field(ge=0, le=200)] = 36
+    max_ruins: Annotated[int, Field(ge=0, le=200)] = 48
+    structure_idle_ticks: Annotated[int, Field(ge=20, le=50_000)] = 150
+    ruin_lifetime: Annotated[int, Field(ge=50, le=200_000)] = 4000
+
+
+class CivilizationWorldCulture(_Frozen):
+    allow_culture: bool = True
+    allow_composition: bool = True
+    allow_exchange: bool = True
+    max_skills_per_agent: Annotated[int, Field(ge=1, le=16)] = 6
+    invention_prob: Annotated[float, Field(ge=0.0, le=0.5)] = 0.03
+    improvement_prob: Annotated[float, Field(ge=0.0, le=0.5)] = 0.05
+    composition_prob: Annotated[float, Field(ge=0.0, le=0.5)] = 0.05
+    transmission_cost: Annotated[float, Field(ge=0.0, le=1.0)] = 0.015
+    transmission_range: Annotated[float, Field(ge=0.5, le=20.0)] = 4.5
+    exchange_range: Annotated[float, Field(ge=0.5, le=20.0)] = 5.5
+    exchange_lot: Annotated[float, Field(gt=0.0, le=5.0)] = 0.25
+    specialization_bonus: Annotated[float, Field(ge=0.0, le=2.0)] = 0.35
+
+
+class CivilizationWorldController(_Frozen):
+    kind: CivControllerKind = "mlp"
+    hidden_units: Annotated[int, Field(ge=4, le=64)] = 16
+    learning_rate: Annotated[float, Field(ge=0.0, le=2.0)] = 0.04
+    mutation_sigma: Annotated[float, Field(ge=0.0, le=2.0)] = 0.08
+
+
+class CivilizationWorldDynamics(_Frozen):
+    clock_unit: Literal["tick"] = "tick"
+    numeric_policy: Literal["float64_numpy"] = "float64_numpy"
+    genetic_evolution: bool = True
+    lifetime_learning: bool = True
+    ecology: CivilizationWorldEcology = CivilizationWorldEcology()
+    structures: CivilizationWorldStructures = CivilizationWorldStructures()
+    culture: CivilizationWorldCulture = CivilizationWorldCulture()
+    controller: CivilizationWorldController = CivilizationWorldController()
+    initial_energy: Annotated[float, Field(gt=0.0, le=1000.0)] = 5.5
+    metabolism: Annotated[float, Field(ge=0.0, le=10.0)] = 0.042
+    move_cost: Annotated[float, Field(ge=0.0, le=10.0)] = 0.016
+    reproduce_threshold: Annotated[float, Field(gt=0.0, le=10_000.0)] = 9.5
+    max_age: Annotated[int, Field(ge=50, le=10_000)] = 360
+    max_population: Annotated[int, Field(ge=8, le=MAX_CIV_AGENTS)] = 280
+    compaction_interval: Annotated[int, Field(ge=20, le=10_000)] = 200
+
+
+class CivilizationWorldInitialization(_Frozen):
+    count: Annotated[int, Field(ge=4, le=MAX_CIV_AGENTS)] = 64
+
+
+CivilizationWorldMetric = Literal[
+    "population",
+    "era",
+    "births",
+    "deaths",
+    "mean_energy",
+    "resource_ledger_residual",
+    "climate_temp_index",
+    "climate_fertility",
+    "road_coverage",
+    "mean_road_intensity",
+    "active_structures",
+    "granaries",
+    "workshops",
+    "libraries",
+    "active_ruins",
+    "ruin_excavations",
+    "ruin_rediscoveries",
+    "mean_skills_per_agent",
+    "knowledge_diversity",
+    "skill_retention_after_death",
+    "improvement_depth",
+    "tech_utility",
+    "trade_count",
+    "division_of_labor_index",
+]
+
+
+class CivilizationWorldObservation(_Frozen):
+    metrics: tuple[CivilizationWorldMetric, ...] = (
+        "population",
+        "era",
+        "births",
+        "deaths",
+        "mean_energy",
+        "resource_ledger_residual",
+        "climate_temp_index",
+        "climate_fertility",
+        "road_coverage",
+        "mean_road_intensity",
+        "active_structures",
+        "granaries",
+        "workshops",
+        "libraries",
+        "active_ruins",
+        "ruin_excavations",
+        "ruin_rediscoveries",
+        "mean_skills_per_agent",
+        "knowledge_diversity",
+        "skill_retention_after_death",
+        "improvement_depth",
+        "tech_utility",
+        "trade_count",
+        "division_of_labor_index",
+    )
+
+
+class CivilizationWorldExperiment(_Frozen):
+    """Endless neuro-cultural civilization world with terrain, climate, roads, and ruins."""
+
+    name: _NAME
+    mode: Literal["reference", "exploratory"] = "exploratory"
+    substrate: Literal["civilization_world"]
+    seed: _SEED
+    world: CivilizationWorldWorld = CivilizationWorldWorld()
+    initialization: CivilizationWorldInitialization = CivilizationWorldInitialization()
+    dynamics: CivilizationWorldDynamics = CivilizationWorldDynamics()
+    runner: RunnerSpec = RunnerSpec(max_steps=0, checkpoint_interval=1000)
+    observations: CivilizationWorldObservation = CivilizationWorldObservation()
+
+    @model_validator(mode="after")
+    def _check(self) -> CivilizationWorldExperiment:
+        if self.mode == "reference":
+            raise ValueError(
+                "civilization_world is an exploratory research model without a reference "
+                "implementation; use mode='exploratory'"
+            )
+        if self.initialization.count > self.dynamics.max_population:
+            raise ValueError("initial count exceeds max_population")
+        return self
+
+
 AnyExperiment = Annotated[
     ConwayExperiment
     | BoidsExperiment
@@ -2573,7 +2750,8 @@ AnyExperiment = Annotated[
     | FlySwarmExperiment
     | FlyWorldExperiment
     | CulturalWorldExperiment
-    | WormEmbodiedExperiment,
+    | WormEmbodiedExperiment
+    | CivilizationWorldExperiment,
     Field(discriminator="substrate"),
 ]
 
@@ -2630,8 +2808,9 @@ class TransportPolicy(_Frozen):
 
 
 class ResourceLimits(_Frozen):
-    max_walltime_seconds: Annotated[int, Field(ge=1, le=30 * 24 * 3600)] = 3600
+    max_walltime_seconds: Annotated[int, Field(ge=0, le=30 * 24 * 3600)] = 3600
     max_disk_mb: Annotated[int, Field(ge=1, le=10_000_000)] = 1024
+    checkpoint_retention: Annotated[int, Field(ge=0, le=10_000)] = 0
 
 
 class SitePolicy(_Frozen):

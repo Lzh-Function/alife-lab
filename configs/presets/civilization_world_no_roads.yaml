@@ -1,0 +1,18 @@
+preset:
+  id: civilization_world_no_roads
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_no_roads.title
+  description_key: preset.civilization_world_no_roads.description
+  overrides:
+    experiment:
+      name: Civilization World Without Roads
+      dynamics:
+        structures:
+          allow_roads: false
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Movement never etches persistent trails or travel-cost discounts, serving as a paired control
+    to measure how emergent transport corridors shape settlement clustering and trade.
+  negative_control: civilization_world_endless

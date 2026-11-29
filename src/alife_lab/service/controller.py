@@ -149,6 +149,7 @@ class ActiveJob:
     done: asyncio.Event = field(default_factory=asyncio.Event)
     latest_preview: dict[str, Any] | None = None
     last_tick_db_sync: float = 0.0
+    checkpoint_retention: int = 0
 
 
 class Controller:
@@ -1058,7 +1059,7 @@ class Controller:
         fork_tick = int(checkpoint["simulation_clock"])
         if reconstructed_origin is not None:
             fork_tick = int(reconstructed_origin["tick"])
-        if spec.experiment.runner.max_steps <= fork_tick:
+        if spec.experiment.runner.max_steps > 0 and spec.experiment.runner.max_steps <= fork_tick:
             raise ControllerError(
                 f"max_steps ({spec.experiment.runner.max_steps}) must exceed the fork tick "
                 f"({fork_tick})"
@@ -1821,7 +1822,13 @@ class Controller:
         )
         handle = self.executor.submit(job_spec)
         job = ActiveJob(
-            job_id=job_id, run_id=run_id, epoch=epoch, lease_token=lease, handle=handle, spec=spec
+            job_id=job_id,
+            run_id=run_id,
+            epoch=epoch,
+            lease_token=lease,
+            handle=handle,
+            spec=spec,
+            checkpoint_retention=int(profile.execution.limits.checkpoint_retention),
         )
         pid = getattr(getattr(handle, "process", None), "pid", None)
         if pid is not None:
@@ -2007,6 +2014,8 @@ class Controller:
                 job.spec.digest(),
             ),
         )
+        if message["reason"] == "periodic" and job.checkpoint_retention > 0:
+            self._prune_periodic_checkpoints(job.run_id, job.checkpoint_retention)
         self._write_artifact_index(job.run_id)
         payload = {
             "checkpoint_id": checkpoint_id,
@@ -2016,6 +2025,37 @@ class Controller:
             "logical_path": receipt["logical_path"],
         }
         self._emit_event(job.run_id, "checkpoint_ready", payload, clock=int(message["tick"]))
+
+    def _prune_periodic_checkpoints(self, run_id: str, keep: int) -> None:
+        """Keep the latest ``keep`` periodic checkpoints while protecting lineage & special."""
+        rows = self.db.all(
+            "SELECT id, logical_path FROM checkpoints "
+            "WHERE run_id=? AND reason='periodic' "
+            "ORDER BY created_at DESC, simulation_clock DESC, id DESC",
+            (run_id,),
+        )
+        if len(rows) <= keep:
+            return
+        protected = {
+            r["cid"]
+            for r in self.db.all(
+                "SELECT parent_checkpoint_id AS cid FROM runs "
+                "WHERE parent_checkpoint_id IS NOT NULL "
+                "UNION SELECT restored_from_checkpoint_id AS cid FROM jobs "
+                "WHERE restored_from_checkpoint_id IS NOT NULL "
+                "UNION SELECT parent_checkpoint_id AS cid FROM comparisons "
+                "WHERE parent_checkpoint_id IS NOT NULL "
+                "UNION SELECT parent_checkpoint_id AS cid FROM interventions "
+                "WHERE parent_checkpoint_id IS NOT NULL"
+            )
+        }
+        for row in rows[keep:]:
+            if row["id"] in protected:
+                continue
+            path = self.store.resolve(run_id, row["logical_path"])
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
+            self.db.execute("DELETE FROM checkpoints WHERE id=?", (row["id"],))
 
     def _on_ack(self, job: ActiveJob, message: dict[str, Any]) -> None:
         command_id = message.get("command_id")

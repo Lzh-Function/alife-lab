@@ -4,12 +4,12 @@
 import type { Frame } from "./api";
 import { popcount } from "./api";
 
-export type SubstrateId = "conway" | "boids" | "particle_life" | "bff" | "lenia" | "flow_lenia" | "gray_scott" | "physarum" | "reaction_network" | "nca_train" | "nca" | "pd_nca" | "protocell" | "agent_world" | "lenia_mc" | "creature" | "search" | "connectome" | "connectome_sysid" | "connectome_task" | "fly_embodied" | "fly_swarm" | "fly_world" | "cultural_world" | "worm_embodied";
+export type SubstrateId = "conway" | "boids" | "particle_life" | "bff" | "lenia" | "flow_lenia" | "gray_scott" | "physarum" | "reaction_network" | "nca_train" | "nca" | "pd_nca" | "protocell" | "agent_world" | "lenia_mc" | "creature" | "search" | "connectome" | "connectome_sysid" | "connectome_task" | "fly_embodied" | "fly_swarm" | "fly_world" | "cultural_world" | "civilization_world" | "worm_embodied";
 
 /** Substrates rendered as continuous particles (vs. grids). */
 export const PARTICLE_SUBSTRATES = new Set(["boids", "particle_life"]);
 /** Substrates rendered as a continuous scalar field (codec field_u8). */
-export const FIELD_SUBSTRATES = new Set(["lenia", "flow_lenia", "gray_scott", "physarum", "reaction_network", "nca_train", "nca", "pd_nca", "protocell", "agent_world", "lenia_mc", "search", "connectome_sysid", "connectome_task", "cultural_world", "worm_embodied"]);
+export const FIELD_SUBSTRATES = new Set(["lenia", "flow_lenia", "gray_scott", "physarum", "reaction_network", "nca_train", "nca", "pd_nca", "protocell", "agent_world", "lenia_mc", "search", "connectome_sysid", "connectome_task", "cultural_world", "civilization_world", "worm_embodied"]);
 /** Non-spatial substrates whose display is a species x time image (rows = species). */
 export const ROW_DISPLAY_SUBSTRATES = new Set(["reaction_network"]);
 
@@ -194,6 +194,11 @@ export const TOOLS: Record<SubstrateId, ToolDescriptor> = {
     radius: { min: 2, max: 16, step: 2, initial: 6 },
     noteKey: "lab.tool.cultural_world_note",
   },
+  civilization_world: {
+    modes: ["off", "inspect", "add_resource"],
+    radius: { min: 2, max: 14, step: 2, initial: 4 },
+    noteKey: "lab.tool.civilization_world_note",
+  },
   worm_embodied: {
     modes: ["off", "inspect", "place_food", "place_repellent"],
     radius: { min: 1, max: 3, step: 0.5, initial: 1.5 },
@@ -217,7 +222,7 @@ export interface FormField {
 }
 
 const RUNNER: FormField[] = [
-  { path: "runner.max_steps", labelKey: "form.max_steps", kind: "int", min: 1 },
+  { path: "runner.max_steps", labelKey: "form.max_steps", kind: "int", min: 0 },
   { path: "runner.checkpoint_interval", labelKey: "form.checkpoint_interval", kind: "int", min: 1 },
 ];
 
@@ -666,6 +671,28 @@ export const FORM_FIELDS: Record<SubstrateId, FormField[]> = {
     { path: "dynamics.social.specialization_bonus", labelKey: "form.cultural_world.specialization_bonus", kind: "float", min: 0.0, max: 1.5, step: 0.05 },
     { path: "dynamics.controller.learning_rate", labelKey: "form.cultural_world.learning_rate", kind: "float", min: 0, max: 2, step: 0.01 },
     { path: "dynamics.controller.mutation_sigma", labelKey: "form.cultural_world.mutation_sigma", kind: "float", min: 0, max: 2, step: 0.01 },
+    ...RUNNER,
+  ],
+  civilization_world: [
+    { path: "seed", labelKey: "form.seed", kind: "int", min: 0 },
+    { path: "initialization.count", labelKey: "form.civ.count", kind: "int", min: 4, max: 1000 },
+    {
+      path: "world.climate_mode",
+      labelKey: "form.civ.climate_mode",
+      kind: "select",
+      options: [
+        { value: "dynamic_epochs", labelKey: "form.civ.climate_mode.dynamic_epochs" },
+        { value: "stationary", labelKey: "form.civ.climate_mode.stationary" },
+      ],
+    },
+    { path: "world.epoch_period", labelKey: "form.civ.epoch_period", kind: "int", min: 40, max: 100000 },
+    { path: "world.terrain_roughness", labelKey: "form.civ.terrain_roughness", kind: "float", min: 0, max: 1, step: 0.05 },
+    { path: "dynamics.structures.allow_roads", labelKey: "form.civ.allow_roads", kind: "bool" },
+    { path: "dynamics.structures.allow_structures", labelKey: "form.civ.allow_structures", kind: "bool" },
+    { path: "dynamics.structures.allow_ruins", labelKey: "form.civ.allow_ruins", kind: "bool" },
+    { path: "dynamics.ecology.allow_migration_reseed", labelKey: "form.civ.allow_migration_reseed", kind: "bool" },
+    { path: "dynamics.culture.allow_culture", labelKey: "form.civ.allow_culture", kind: "bool" },
+    { path: "dynamics.culture.allow_exchange", labelKey: "form.civ.allow_exchange", kind: "bool" },
     ...RUNNER,
   ],
   worm_embodied: [

@@ -59,7 +59,7 @@ def test_spec_and_profile_hashes_are_independent() -> None:
         (("world", "width"), 100_000),
         (("world", "boundary"), "mirror"),
         (("seed",), -1),
-        (("runner", "max_steps"), 0),
+        (("runner", "max_steps"), -1),
         (("dynamics", "rule"), "B3/S2x"),
         (("dynamics", "rule"), "B33/S23"),
         (("substrate",), "lenia"),
@@ -74,6 +74,15 @@ def test_invalid_specs_rejected(path: tuple[str, ...], value: object) -> None:
     target[path[-1]] = value
     with pytest.raises(ValidationError):
         ExperimentSpec.model_validate(raw)
+
+
+def test_endless_max_steps_and_unicode_names_allowed() -> None:
+    raw = base()
+    raw["experiment"]["runner"]["max_steps"] = 0
+    raw["experiment"]["name"] = "文明シミュレーション：古代遺跡テスト（標準）"
+    spec = ExperimentSpec.model_validate(raw)
+    assert spec.experiment.runner.max_steps == 0
+    assert spec.experiment.name == "文明シミュレーション：古代遺跡テスト（標準）"
 
 
 def test_unknown_fields_rejected() -> None:

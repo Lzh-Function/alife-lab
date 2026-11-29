@@ -1,0 +1,17 @@
+preset:
+  id: civilization_world_stationary_climate
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_stationary_climate.title
+  description_key: preset.civilization_world_stationary_climate.description
+  overrides:
+    experiment:
+      name: Civilization World Stationary Climate
+      world:
+        climate_mode: stationary
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    The world stays locked in a mild temperate climate with no droughts, ice ages, or mineral
+    surges, isolating how environmental shocks drive adaptation, collapse, and renaissance.
+  negative_control: civilization_world_endless

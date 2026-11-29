@@ -7,6 +7,10 @@ from alife_lab.substrates.base import PluginManifest, SubstrateAdapter
 from alife_lab.substrates.bff.adapter import BFF_MANIFEST, BFFAdapter
 from alife_lab.substrates.boids.boids import BOIDS_MANIFEST, BoidsAdapter
 from alife_lab.substrates.ca.conway import CONWAY_MANIFEST, ConwayAdapter
+from alife_lab.substrates.civilization_world.adapter import (
+    CIVILIZATION_WORLD_MANIFEST,
+    CivilizationWorldAdapter,
+)
 from alife_lab.substrates.connectome.adapter import CONNECTOME_MANIFEST, ConnectomeAdapter
 from alife_lab.substrates.connectome.embodied_adapter import (
     FLY_EMBODIED_MANIFEST,
@@ -81,6 +85,7 @@ _REGISTRY: dict[str, tuple[PluginManifest, type[SubstrateAdapter]]] = {
     "fly_swarm": (FLY_SWARM_MANIFEST, FlySwarmAdapter),
     "fly_world": (FLY_WORLD_MANIFEST, FlyWorldAdapter),
     "cultural_world": (CULTURAL_WORLD_MANIFEST, CulturalWorldAdapter),
+    "civilization_world": (CIVILIZATION_WORLD_MANIFEST, CivilizationWorldAdapter),
     "worm_embodied": (WORM_EMBODIED_MANIFEST, WormEmbodiedAdapter),
 }
 
