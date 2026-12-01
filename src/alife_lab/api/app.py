@@ -164,6 +164,23 @@ class DiscoveryReviewRequest(_Req):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class ResearchCampaignRequest(_Req):
+    template_id: str | None = None
+    title: str | None = Field(default=None, max_length=200)
+    treatment_preset_id: str | None = None
+    control_preset_id: str | None = None
+    primary_metric: str | None = None
+    secondary_metrics: list[str] | None = None
+    expected_direction: Literal["greater", "less", "two_sided"] | None = None
+    intervention_kind: str | None = None
+    intervention_payload: dict[str, Any] | None = None
+    seeds: list[int] | None = None
+    horizon_ticks: int | None = None
+    max_walltime_seconds: float | None = None
+    max_runs: int | None = None
+    include_causal_intervention: bool | None = None
+
+
 class RestoreRequest(_Req):
     checkpoint_id: str = "latest"
     start_paused: bool = True
@@ -983,6 +1000,45 @@ def create_app(
     @app.get(f"{API}/discoveries/{{discovery_id}}/record")
     async def discovery_record(discovery_id: str) -> dict[str, Any]:
         return envelope(await run_in_threadpool(ctl().discoveries.record, discovery_id))
+
+    # ------------------------------------------------------------- autonomous research agent
+
+    @app.get(f"{API}/research-agent/templates")
+    async def research_agent_templates() -> dict[str, Any]:
+        return envelope(ctl().research_agent.list_templates())
+
+    @app.get(f"{API}/research-agent/campaigns")
+    async def research_agent_campaigns() -> dict[str, Any]:
+        return envelope(ctl().research_agent.list_campaigns())
+
+    @app.post(f"{API}/research-agent/campaigns", status_code=201)
+    async def research_agent_create_campaign(body: ResearchCampaignRequest) -> dict[str, Any]:
+        return envelope(
+            await ctl().research_agent.create_campaign(
+                template_id=body.template_id,
+                title=body.title,
+                treatment_preset_id=body.treatment_preset_id,
+                control_preset_id=body.control_preset_id,
+                primary_metric=body.primary_metric,
+                secondary_metrics=body.secondary_metrics,
+                expected_direction=body.expected_direction,
+                intervention_kind=body.intervention_kind,
+                intervention_payload=body.intervention_payload,
+                seeds=body.seeds,
+                horizon_ticks=body.horizon_ticks,
+                max_walltime_seconds=body.max_walltime_seconds,
+                max_runs=body.max_runs,
+                include_causal_intervention=body.include_causal_intervention,
+            )
+        )
+
+    @app.get(f"{API}/research-agent/campaigns/{{campaign_id}}")
+    async def research_agent_get_campaign(campaign_id: str) -> dict[str, Any]:
+        return envelope(ctl().research_agent.get_campaign(campaign_id))
+
+    @app.post(f"{API}/research-agent/campaigns/{{campaign_id}}/cancel")
+    async def research_agent_cancel_campaign(campaign_id: str) -> dict[str, Any]:
+        return envelope(await ctl().research_agent.cancel_campaign(campaign_id))
 
     @app.post(f"{API}/comparisons", status_code=201)
     async def create_comparison(body: ComparisonRequest) -> dict[str, Any]:

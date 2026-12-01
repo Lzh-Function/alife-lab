@@ -178,6 +178,9 @@ class Controller:
         from alife_lab.service.gallery import GalleryService
 
         self.gallery = GalleryService(self)
+        from alife_lab.service.research_agent import ResearchAgentService
+
+        self.research_agent = ResearchAgentService(self)
         self._closed = False
         self._db_closed = False
         self._replay_pool: ProcessPoolExecutor | None = None
@@ -299,6 +302,7 @@ class Controller:
                 self._finish_job(job, RunState.INTERRUPTED, "shutdown_timeout", None)
         if self._replay_pool is not None:
             self._replay_pool.shutdown(wait=False, cancel_futures=True)
+        await self.research_agent.shutdown()
         self._db_closed = True
         self.db.close()
         _release_lock(self._lock_handle)

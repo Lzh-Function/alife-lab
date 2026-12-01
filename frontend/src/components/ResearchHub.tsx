@@ -14,8 +14,9 @@ import {
 } from "../lib/api";
 import { resolveChoiceLabel } from "../lib/catalogMeta";
 import { useT } from "../i18n";
+import { ResearchAgentPanel } from "./ResearchAgentPanel";
 
-type HubTab = "tools" | "datasets" | "jobs";
+type HubTab = "autonomous" | "tools" | "datasets" | "jobs";
 type Category = "all" | ResearchToolSpec["category"];
 
 const CATEGORIES: Category[] = [
@@ -1182,7 +1183,7 @@ function ResearchResultView({ job }: { job: ResearchJobDetail }) {
 export function ResearchHub() {
   const t = useT();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<HubTab>("tools");
+  const [tab, setTab] = useState<HubTab>("autonomous");
   const [category, setCategory] = useState<Category>("all");
   const [toolQuery, setToolQuery] = useState("");
   const [selectedToolId, setSelectedToolId] = useState<string>("connectome_compare_species");
@@ -1300,6 +1301,14 @@ export function ResearchHub() {
         <div className="toolbar">
           <button
             type="button"
+            data-testid="research-tab-autonomous"
+            className={tab === "autonomous" ? "" : "ghost"}
+            onClick={() => setTab("autonomous")}
+          >
+            {t("research.tab.autonomous")}
+          </button>
+          <button
+            type="button"
             data-testid="research-tab-tools"
             className={tab === "tools" ? "" : "ghost"}
             onClick={() => setTab("tools")}
@@ -1330,6 +1339,8 @@ export function ResearchHub() {
           {actionError}
         </p>
       )}
+
+      {tab === "autonomous" && <ResearchAgentPanel />}
 
       {tab === "tools" && (
         <div>

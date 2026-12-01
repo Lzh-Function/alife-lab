@@ -36,6 +36,12 @@ CULTURAL_LIMITATIONS = [
     "E3 uses paired erase_culture/destroy_objects/mute forks; "
     "E4 independent reimplementation is outside this plan.",
 ]
+AUTONOMOUS_RESEARCH_LIMITATIONS = [
+    "Evidence comes from a bounded multi-seed declarative campaign on a single substrate engine.",
+    "Finite seeds and finite tick horizons do not prove asymptotic behavior across all regimes.",
+    "Both validated and rejected/inconclusive outcomes are logged to prevent cherry-picking; "
+    "E4 independent reimplementation remains outside automated campaigns.",
+]
 
 
 class DiscoveryService:
@@ -190,6 +196,168 @@ class DiscoveryService:
         self.c._emit_event(run_id, "discovery_registered", {"discovery_id": did})
         return self.get(did)
 
+    def register_research_campaign(
+        self,
+        *,
+        campaign_id: str,
+        title: str,
+        substrate: str,
+        treatment_spec: ExperimentSpec,
+        horizon_ticks: int,
+        verdict: str,
+        evidence_level: str,
+        hypothesis: dict[str, Any],
+        budget: dict[str, Any],
+        report: dict[str, Any],
+        author: str = "autonomous_research_agent",
+    ) -> dict[str, Any]:
+        """Register a completed autonomous research campaign (validated OR rejected/inconclusive).
+
+        Creates a lightweight provenance anchor run so ``discoveries.source_run_id`` satisfies
+        the ``runs(id)`` foreign-key constraint and ``record()`` exports full provenance.
+        """
+        from alife_lab.core.states import RunState
+
+        profile_id = "cpu_dev" if "cpu_dev" in self.c.profiles else next(iter(self.c.profiles))
+        anchor = self.c.create_run(
+            treatment_spec,
+            profile_id=profile_id,
+            ticks_per_second=0,
+            author=author,
+            label=f"research_campaign:{campaign_id}",
+        )
+        run_id = str(anchor["id"])
+        now = time.time()
+        self.c.db.execute(
+            "UPDATE runs SET state=?, tick=?, started_at=?, finished_at=?, finish_reason=? "
+            "WHERE id=?",
+            (RunState.COMPLETED.value, int(horizon_ticks), now, now, "research_campaign", run_id),
+        )
+
+        did = "dsc_" + secrets.token_hex(8)
+        claim_kind = "autonomous_hypothesis"
+        clean_title = title.strip()[:200] or f"Autonomous campaign {campaign_id}"
+        source_ref: dict[str, Any] = {
+            "campaign_id": campaign_id,
+            "run_id": run_id,
+            "tick": int(horizon_ticks),
+            "algorithm": "autonomous_research_agent",
+            "hypothesis": hypothesis,
+            "budget": budget,
+        }
+        stats_block = report.get("stats") or {}
+        tvc = stats_block.get("treatment_vs_control") or {}
+        tvi = stats_block.get("treatment_vs_intervention") or {}
+        recorded: dict[str, Any] = {
+            "primary_metric": hypothesis.get("primary_metric"),
+            "mean_difference": tvc.get("mean_difference"),
+            "cliffs_delta": tvc.get("cliffs_delta"),
+            "p_value": (tvc.get("permutation") or {}).get("p_value"),
+            "causal_cliffs_delta": tvi.get("cliffs_delta") if tvi else None,
+            "conservation_max_residual": stats_block.get("conservation_max_residual"),
+        }
+        plan_body: dict[str, Any] = {
+            "claim_kind": claim_kind,
+            "campaign_id": campaign_id,
+            "hypothesis": hypothesis,
+            "budget": budget,
+        }
+        plan_hash = sha256_json(plan_body)
+        plan = {**plan_body, "plan_hash": plan_hash}
+        result_payload: dict[str, Any] = {
+            "campaign_id": campaign_id,
+            "plan_hash": plan_hash,
+            "judgement": {"status": verdict, "evidence_level": evidence_level},
+            "report": report,
+            "environment": {
+                "git_commit": self.c.environment.get("git_commit"),
+                "source_sha256": self.c.environment.get("source_digest"),
+            },
+        }
+        aid = "asy_" + secrets.token_hex(8)
+        artifact_path: str | None = None
+        try:
+            receipt = self.c.store.publish_bytes(
+                run_id,
+                f"discoveries/{did}/{aid}.json",
+                canonical_json(result_payload).encode("utf-8"),
+                "assay",
+                "application/json",
+            )
+            artifact_path = receipt.logical_path
+        except Exception:
+            artifact_path = None
+
+        status = verdict if verdict in ("validated", "rejected", "inconclusive") else "inconclusive"
+        with self.c.db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO discoveries(id, title, claim_kind, substrate, source_run_id, "
+                "source_tick, source_ref_json, candidate_spec_json, candidate_spec_hash, "
+                "recorded_json, status, evidence_level, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    did,
+                    clean_title,
+                    claim_kind,
+                    substrate,
+                    run_id,
+                    int(horizon_ticks),
+                    canonical_json(source_ref),
+                    canonical_json(treatment_spec.model_dump(mode="json")),
+                    treatment_spec.digest(),
+                    canonical_json(recorded),
+                    status,
+                    evidence_level,
+                    now,
+                    now,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO assays(id, discovery_id, plan_json, plan_hash, state, "
+                "result_json, artifact_path, created_at, finished_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    aid,
+                    did,
+                    canonical_json(plan),
+                    plan_hash,
+                    "completed",
+                    canonical_json(result_payload),
+                    artifact_path,
+                    now,
+                    now,
+                ),
+            )
+        self._event(
+            did,
+            "registered",
+            author,
+            {"source": source_ref, "claim_kind": claim_kind, "plan_hash": plan_hash},
+        )
+        self._event(
+            did,
+            "assay_completed",
+            author,
+            {"assay_id": aid, "campaign_id": campaign_id, "status": status},
+        )
+        self._event(
+            did,
+            "status_changed",
+            author,
+            {
+                "from": "new",
+                "to": status,
+                "evidence_level": evidence_level,
+                "reason": f"autonomous research campaign {campaign_id}",
+            },
+        )
+        self.c._emit_event(
+            run_id,
+            "discovery_registered",
+            {"discovery_id": did, "campaign_id": campaign_id, "verdict": status},
+        )
+        return self.get(did)
+
     def review(
         self, did: str, status: str | None, note: str | None, author: str = "local_user"
     ) -> dict[str, Any]:
@@ -321,16 +489,27 @@ class DiscoveryService:
 
         d = self.get(did)
         is_cultural = d["claim_kind"] == "cumulative_culture"
+        is_autonomous = d["claim_kind"] == "autonomous_hypothesis"
+        claim_doc = (
+            "Autonomous paired-control & midpoint causal intervention research campaign."
+            if is_autonomous
+            else (cultural_assays.__doc__ if is_cultural else assays.__doc__)
+        )
+        lims = (
+            AUTONOMOUS_RESEARCH_LIMITATIONS
+            if is_autonomous
+            else (CULTURAL_LIMITATIONS if is_cultural else LIMITATIONS)
+        )
         return {
             "record_version": 1,
             "discovery": {k: d[k] for k in ("id", "title", "claim_kind", "substrate", "status",
                                             "evidence_level", "created_at", "updated_at")},
-            "claim": cultural_assays.__doc__ if is_cultural else assays.__doc__,
+            "claim": claim_doc,
             "candidate": {"spec": d["candidate_spec"], "spec_sha256": d["candidate_spec_hash"],
                           "recorded": d["recorded"]},
             "provenance": {"source": d["source"],
                            "source_run": self.c.provenance(d["source_run_id"])},
             "assays": d["assays"],
             "history": d["events"],
-            "limitations": CULTURAL_LIMITATIONS if is_cultural else LIMITATIONS,
+            "limitations": lims,
         }  # fmt: skip

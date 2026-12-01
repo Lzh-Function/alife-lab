@@ -260,6 +260,49 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX gallery_run ON gallery(run_id);
         """,
     ),
+    (
+        6,
+        """
+        CREATE TABLE research_campaigns (
+            id TEXT PRIMARY KEY,
+            template_id TEXT,
+            title TEXT NOT NULL,
+            substrate TEXT NOT NULL,
+            hypothesis_json TEXT NOT NULL,
+            budget_json TEXT NOT NULL,
+            status TEXT NOT NULL,
+            verdict TEXT,
+            evidence_level TEXT,
+            discovery_id TEXT,
+            progress_done INTEGER NOT NULL DEFAULT 0,
+            progress_total INTEGER NOT NULL DEFAULT 0,
+            summary_json TEXT NOT NULL DEFAULT '{}',
+            report_json TEXT NOT NULL DEFAULT '{}',
+            error TEXT,
+            created_at REAL NOT NULL,
+            started_at REAL,
+            finished_at REAL
+        );
+        CREATE TABLE research_trials (
+            id TEXT PRIMARY KEY,
+            campaign_id TEXT NOT NULL REFERENCES research_campaigns(id),
+            seed INTEGER NOT NULL,
+            arm TEXT NOT NULL,
+            preset_id TEXT NOT NULL,
+            spec_hash TEXT NOT NULL,
+            horizon_ticks INTEGER NOT NULL,
+            intervention_tick INTEGER,
+            intervention_kind TEXT,
+            status TEXT NOT NULL,
+            metrics_json TEXT NOT NULL DEFAULT '{}',
+            primary_value REAL,
+            conservation_residual REAL,
+            elapsed_seconds REAL,
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX research_trials_campaign ON research_trials(campaign_id);
+        """,
+    ),
 ]
 
 

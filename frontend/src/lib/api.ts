@@ -550,6 +550,16 @@ export const api = {
     request<ResearchJobDetail>("POST", "/tools/research/jobs", { tool_id: toolId, params }),
   cancelResearchJob: (jobId: string) =>
     request<ResearchJobDetail>("POST", `/tools/research/jobs/${encodeURIComponent(jobId)}/cancel`, {}),
+  researchAgentTemplates: () =>
+    request<ResearchHypothesisTemplate[]>("GET", "/research-agent/templates"),
+  researchAgentCampaigns: () =>
+    request<ResearchCampaignSummary[]>("GET", "/research-agent/campaigns"),
+  researchAgentCampaign: (campaignId: string) =>
+    request<ResearchCampaignDetail>("GET", `/research-agent/campaigns/${encodeURIComponent(campaignId)}`),
+  createResearchAgentCampaign: (body: CreateResearchCampaignRequest) =>
+    request<ResearchCampaignDetail>("POST", "/research-agent/campaigns", body),
+  cancelResearchAgentCampaign: (campaignId: string) =>
+    request<ResearchCampaignDetail>("POST", `/research-agent/campaigns/${encodeURIComponent(campaignId)}/cancel`, {}),
   backups: () => request<BackupList>("GET", "/backups"),
   createBackup: () => request<Record<string, unknown>>("POST", "/backups", {}),
   verifyBackup: (backupId: string) => request<Record<string, unknown>>("POST", `/backups/${encodeURIComponent(backupId)}/verify`, {}),
@@ -623,6 +633,128 @@ export interface ResearchJobSummary {
 
 export interface ResearchJobDetail extends ResearchJobSummary {
   result: Record<string, unknown> | null;
+}
+
+export type ResearchDirection = "greater" | "less" | "two_sided";
+
+export interface ResearchHypothesisTemplate {
+  id: string;
+  title_key: string;
+  description_key: string;
+  null_hypothesis_key: string;
+  substrate: string;
+  treatment_preset_id: string;
+  control_preset_id: string;
+  primary_metric: string;
+  secondary_metrics: string[];
+  expected_direction: ResearchDirection;
+  intervention_kind: string | null;
+  intervention_payload: Record<string, unknown>;
+  default_seeds: number[];
+  default_horizon: number;
+  is_null_control: boolean;
+}
+
+export type ResearchCampaignStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "cancelled"
+  | "budget_exceeded"
+  | "failed";
+
+export type ResearchCampaignVerdict = "validated" | "rejected" | "inconclusive";
+
+export interface ResearchCampaignSummary {
+  id: string;
+  template_id: string | null;
+  title: string;
+  substrate: string;
+  status: ResearchCampaignStatus;
+  verdict: ResearchCampaignVerdict | null;
+  evidence_level: string | null;
+  discovery_id: string | null;
+  progress_done: number;
+  progress_total: number;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  error: string | null;
+}
+
+export interface ResearchTrialInfo {
+  id: string;
+  seed: number;
+  arm: "treatment" | "control" | "intervention";
+  preset_id: string;
+  spec_hash: string;
+  horizon_ticks: number;
+  intervention_tick: number | null;
+  intervention_kind: string | null;
+  status: string;
+  primary_value: number | null;
+  conservation_residual: number | null;
+  elapsed_seconds: number | null;
+  metrics: Record<string, number | null>;
+}
+
+export interface ResearchComparisonStats {
+  mean_difference?: number | null;
+  mean_difference_ci95?: [number, number] | null;
+  ci_method?: string;
+  cliffs_delta?: number | null;
+  permutation?: {
+    p_value?: number | null;
+    method?: string;
+    permutations?: number;
+  } | null;
+  p_value?: number | null;
+  n_treatment?: number;
+  n_reference?: number;
+  treatment_mean?: number | null;
+  treatment_sd?: number | null;
+  control_mean?: number | null;
+  control_sd?: number | null;
+  reference_mean?: number | null;
+  reference_sd?: number | null;
+  passed?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ResearchCampaignReport {
+  observations: string[];
+  hypothesis: Record<string, unknown>;
+  limitations: string[];
+  next_experiment: string;
+  stats: {
+    treatment_vs_control?: ResearchComparisonStats | null;
+    treatment_vs_intervention?: ResearchComparisonStats | null;
+    conservation_max_residual?: number | null;
+  };
+}
+
+export interface ResearchCampaignDetail extends ResearchCampaignSummary {
+  hypothesis: Record<string, unknown>;
+  budget: Record<string, unknown>;
+  summary: Record<string, unknown>;
+  report: ResearchCampaignReport;
+  trials: ResearchTrialInfo[];
+}
+
+export interface CreateResearchCampaignRequest {
+  template_id?: string;
+  title?: string;
+  treatment_preset_id?: string;
+  control_preset_id?: string;
+  primary_metric?: string;
+  expected_direction?: ResearchDirection;
+  intervention_kind?: string | null;
+  intervention_payload?: Record<string, unknown>;
+  seeds?: number[];
+  horizon_ticks?: number;
+  max_walltime_seconds?: number;
+  max_runs?: number;
+  include_causal_intervention?: boolean;
 }
 
 export interface BackupItem {
