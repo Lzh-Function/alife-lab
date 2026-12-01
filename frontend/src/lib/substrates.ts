@@ -677,6 +677,25 @@ export const FORM_FIELDS: Record<SubstrateId, FormField[]> = {
     { path: "seed", labelKey: "form.seed", kind: "int", min: 0 },
     { path: "initialization.count", labelKey: "form.civ.count", kind: "int", min: 4, max: 1000 },
     {
+      path: "dynamics.controller.kind",
+      labelKey: "form.civ.controller_kind",
+      kind: "select",
+      options: [
+        { value: "mlp", labelKey: "form.civ.controller_kind.mlp" },
+        { value: "connectome_motif", labelKey: "form.civ.controller_kind.connectome_motif" },
+        { value: "connectome_shuffled", labelKey: "form.civ.controller_kind.connectome_shuffled" },
+      ],
+    },
+    {
+      path: "dynamics.controller.connectome_source",
+      labelKey: "form.civ.connectome_source",
+      kind: "select",
+      options: [
+        { value: "drosophila_mb", labelKey: "form.civ.connectome_source.drosophila_mb" },
+        { value: "celegans_command", labelKey: "form.civ.connectome_source.celegans_command" },
+      ],
+    },
+    {
       path: "world.climate_mode",
       labelKey: "form.civ.climate_mode",
       kind: "select",

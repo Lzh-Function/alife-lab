@@ -1,0 +1,40 @@
+preset:
+  id: civilization_world_connectome_fly
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_connectome_fly.title
+  description_key: preset.civilization_world_connectome_fly.description
+  overrides:
+    experiment:
+      name: Endless Civilization — Fly Mushroom Body Brain
+      dynamics:
+        controller:
+          kind: connectome_motif
+          connectome_source: drosophila_mb
+          hidden_units: 16
+      observations:
+        metrics:
+          - population
+          - era
+          - mean_energy
+          - resource_ledger_residual
+          - climate_temp_index
+          - road_coverage
+          - active_structures
+          - active_ruins
+          - ruin_rediscoveries
+          - knowledge_diversity
+          - trade_count
+          - division_of_labor_index
+          - brain_mean_activity
+          - brain_synchrony
+          - brain_plasticity_norm
+          - brain_wiring_intact
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Citizens controlled by a recurrent Drosophila Mushroom Body microcircuit (Kenyon cells,
+    inhibitory APL feedback, approach/avoidance MBON disinhibition, and reward/punishment DANs)
+    build roads, structures, and cumulative culture while exposing live neural dynamics and
+    responding to mid-run wiring-shuffle causal interventions.
+  negative_control: civilization_world_connectome_shuffled

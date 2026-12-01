@@ -139,6 +139,8 @@ export interface Inspection extends Omit<Partial<SearchInspection>, "region"> {
     energy: number;
     inv_a: number;
     inv_b: number;
+    brain_v?: number[];
+    neuron_names?: string[];
     skills: Array<{
       skill_id: number;
       mode: string;
@@ -485,6 +487,45 @@ export function InspectorPanel({
                       A={data.civ_agent.inv_a.toFixed(3)} · B={data.civ_agent.inv_b.toFixed(3)}
                     </dd>
                   </dl>
+                  {data.civ_agent.brain_v && data.civ_agent.brain_v.length > 0 && (
+                    <details open data-testid="inspector-civ-brain">
+                      <summary>{t("inspector.civ.brain_activity")}</summary>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                          gap: "0.25rem",
+                          marginTop: "0.35rem",
+                        }}
+                      >
+                        {data.civ_agent.brain_v.map((val, idx) => {
+                          const label = data.civ_agent?.neuron_names?.[idx] ?? `N${idx}`;
+                          const mag = Math.min(1, Math.abs(val));
+                          const bg =
+                            val >= 0
+                              ? `rgba(16, 185, 129, ${0.15 + 0.65 * mag})`
+                              : `rgba(244, 63, 94, ${0.15 + 0.65 * mag})`;
+                          return (
+                            <div
+                              key={`${label}-${idx}`}
+                              className="mono small"
+                              style={{
+                                padding: "0.2rem 0.3rem",
+                                borderRadius: "4px",
+                                background: bg,
+                                fontSize: "0.72rem",
+                                textAlign: "center",
+                              }}
+                              title={`${label}: ${val.toFixed(3)}`}
+                            >
+                              <div>{label}</div>
+                              <div>{val >= 0 ? `+${val.toFixed(2)}` : val.toFixed(2)}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  )}
                   <details open>
                     <summary>
                       {t("inspector.civ.skills")} ({data.civ_agent.skills.length})

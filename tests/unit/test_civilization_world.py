@@ -10,6 +10,8 @@ import pytest
 from alife_lab.core.spec import ExperimentSpec
 from alife_lab.service.catalog import load_presets
 from alife_lab.substrates import get_adapter
+from alife_lab.substrates.civilization_world.agents import make_offspring
+from alife_lab.substrates.civilization_world.brain import build_connectome_motif
 from alife_lab.substrates.civilization_world.structures import MAX_CHRONICLE, Ruin, Structure
 from alife_lab.substrates.cultural_world.memory import SkillProcedure
 
@@ -30,6 +32,9 @@ def _preset(pid: str) -> ExperimentSpec:
         "civilization_world_no_roads",
         "civilization_world_stationary_climate",
         "civilization_world_no_culture",
+        "civilization_world_connectome_fly",
+        "civilization_world_connectome_worm",
+        "civilization_world_connectome_shuffled",
     ],
 )
 def test_conservation_and_controls_all_presets(preset_id: str) -> None:
@@ -60,6 +65,12 @@ def test_conservation_and_controls_all_presets(preset_id: str) -> None:
         assert m["mean_skills_per_agent"] == 0.0
         assert m["knowledge_diversity"] == 0.0
         assert m["trade_count"] == 0.0
+    elif preset_id in ("civilization_world_connectome_fly", "civilization_world_connectome_worm"):
+        assert m["brain_wiring_intact"] == 1.0
+        assert m["brain_mean_activity"] > 0.0
+    elif preset_id == "civilization_world_connectome_shuffled":
+        assert m["brain_wiring_intact"] == 0.0
+        assert m["brain_mean_activity"] > 0.0
 
 
 def test_checkpoint_roundtrip_bit_exact() -> None:
@@ -278,3 +289,85 @@ def test_extinction_reseeding_and_bounded_memory() -> None:
     assert len(state.chronicle) <= MAX_CHRONICLE
     assert len(state.registry.procedures) < 1000
     assert ad.metrics(state, spec)["resource_ledger_residual"] < 1e-7
+
+
+def test_connectome_motif_topology_and_degree_preserving_shuffle() -> None:
+    """Verify biological motifs preserve canonical edges/symmetry and shuffle alters topology."""
+    fly_intact = build_connectome_motif("drosophila_mb", shuffled=False, seed=42)
+    fly_shuf = build_connectome_motif("drosophila_mb", shuffled=True, seed=42)
+    assert len(fly_intact.neuron_names) == 16
+    assert fly_intact.chem_edge_count >= 30
+    # Canonical MBON11 (idx 9) inhibits MBON01 (idx 10)
+    assert fly_intact.w_chem[9, 10] < 0.0
+    assert not np.array_equal(fly_intact.w_chem, fly_shuf.w_chem)
+
+    worm_intact = build_connectome_motif("celegans_command", shuffled=False, seed=42)
+    worm_shuf = build_connectome_motif("celegans_command", shuffled=True, seed=42)
+    assert worm_intact.chem_edge_count >= 20
+    assert worm_intact.gap_edge_count >= 10
+    assert np.allclose(worm_intact.g_gap, worm_intact.g_gap.T)
+    assert np.allclose(worm_shuf.g_gap, worm_shuf.g_gap.T)
+    assert worm_intact.gap_edge_count == worm_shuf.gap_edge_count
+    assert np.isclose(worm_intact.g_gap.sum(), worm_shuf.g_gap.sum())
+    assert not np.array_equal(worm_intact.w_chem, worm_shuf.w_chem)
+
+
+def test_connectome_brain_strict_3layer_separation_and_determinism() -> None:
+    """Verify non-heritable brain_v resets at birth and checkpoint round-trip is bit-exact."""
+    spec = _preset("civilization_world_connectome_worm")
+    ad = get_adapter("civilization_world")
+    st_a = ad.initialize(spec)
+    for _ in range(50):
+        st_a = ad.step(st_a, spec)
+    assert np.any(np.abs(st_a.agents.brain_v) > 1e-4)
+
+    # Offspring must NEVER inherit parent's lifetime brain_v, dw2, or cultural skills
+    children = make_offspring(
+        st_a.agents,
+        np.array([0, 1], dtype=np.int64),
+        spec.experiment,  # type: ignore[arg-type]
+        tick=st_a.tick,
+        start_id=st_a.next_id,
+        rng_birth=np.random.default_rng(7),
+    )
+    assert np.all(children.brain_v == 0.0)
+    assert np.all(children.dw2 == 0.0)
+    assert all(len(s) == 0 for s in children.skills)
+
+    # Bit-exact checkpoint round-trip including recurrent brain_v and wiring_override
+    st_a, _ = ad.apply_intervention(st_a, spec, "shuffle_wiring", {"shuffled": True})
+    payload = ad.serialize_state(st_a)
+    st_b = ad.deserialize_state(payload, spec)
+    assert ad.state_distance(st_a, st_b)["exact_equal"] is True
+    for _ in range(40):
+        st_a = ad.step(st_a, spec)
+        st_b = ad.step(st_b, spec)
+    assert ad.state_distance(st_a, st_b)["exact_equal"] is True
+
+
+def test_shuffle_wiring_intervention_and_mlp_rejection() -> None:
+    """Verify live shuffle_wiring toggles motif, logs chronicle, preserves mass, rejects MLP."""
+    spec_fly = _preset("civilization_world_connectome_fly")
+    ad = get_adapter("civilization_world")
+    st = ad.initialize(spec_fly)
+    for _ in range(30):
+        st = ad.step(st, spec_fly)
+    assert ad.metrics(st, spec_fly)["brain_wiring_intact"] == 1.0
+
+    st, rc1 = ad.apply_intervention(st, spec_fly, "shuffle_wiring", {"shuffled": True})
+    assert rc1["shuffled"] is True
+    st = ad.step(st, spec_fly)
+    assert ad.metrics(st, spec_fly)["brain_wiring_intact"] == 0.0
+    assert any(ev.kind == "wiring_shifted" for ev in st.chronicle)
+
+    st, rc2 = ad.apply_intervention(st, spec_fly, "shuffle_wiring", {"shuffled": False})
+    assert rc2["shuffled"] is False
+    st = ad.step(st, spec_fly)
+    assert ad.metrics(st, spec_fly)["brain_wiring_intact"] == 1.0
+    assert ad.metrics(st, spec_fly)["resource_ledger_residual"] < 1e-8
+
+    # MLP controller must reject shuffle_wiring cleanly
+    spec_mlp = _preset("civilization_world_endless")
+    st_mlp = ad.initialize(spec_mlp)
+    with pytest.raises(ValueError, match="connectome"):
+        ad.apply_intervention(st_mlp, spec_mlp, "shuffle_wiring", {"shuffled": True})

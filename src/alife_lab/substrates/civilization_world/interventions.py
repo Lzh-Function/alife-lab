@@ -154,4 +154,32 @@ def apply_intervention(
         state.eco.ledger.inflow[res_kind] += total_added
         return {"resource": res_kind, "added": total_added}
 
+    if kind == "shuffle_wiring":
+        ctrl = exp.dynamics.controller
+        if ctrl.kind == "mlp":
+            raise ValueError("shuffle_wiring requires a connectome controller")
+        cur_shuffled = (
+            ctrl.kind == "connectome_shuffled"
+            if state.wiring_override is None
+            else bool(state.wiring_override)
+        )
+        new_shuffled = bool(payload["shuffled"]) if "shuffled" in payload else (not cur_shuffled)
+        state.wiring_override = new_shuffled
+        state.next_event_id = append_chronicle(
+            state.chronicle,
+            state.next_event_id,
+            state.tick,
+            state.era,
+            "wiring_shifted",
+            {
+                "shuffled": new_shuffled,
+                "source": ctrl.effective_connectome_source(),
+                "intervention": True,
+            },
+        )
+        return {
+            "shuffled": new_shuffled,
+            "source": ctrl.effective_connectome_source(),
+        }
+
     raise ValueError(f"unsupported civilization_world intervention {kind!r}")

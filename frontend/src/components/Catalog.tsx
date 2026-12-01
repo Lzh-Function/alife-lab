@@ -437,13 +437,32 @@ export function Catalog({ onOpen }: { onOpen: (runId: string) => void }) {
                 </span>
                 <input data-testid="input-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} />
               </label>
-              {fieldsFor(form.preset.substrate).filter((f) => form.values[f.path] !== undefined && !(f.path === "asal.prompts" && form.values["asal.frames"] !== undefined && getPath(form.preset.spec.experiment as Record<string, unknown>, "dynamics.objective") !== "lenia_clip_target")).map((f) => (
+              {fieldsFor(form.preset.substrate)
+                .filter((f) => {
+                  if (f.path === "dynamics.controller.connectome_source") {
+                    return form.values["dynamics.controller.kind"] !== undefined && form.values["dynamics.controller.kind"] !== "mlp";
+                  }
+                  if (form.values[f.path] === undefined) return false;
+                  if (
+                    f.path === "asal.prompts" &&
+                    form.values["asal.frames"] !== undefined &&
+                    getPath(form.preset.spec.experiment as Record<string, unknown>, "dynamics.objective") !== "lenia_clip_target"
+                  ) {
+                    return false;
+                  }
+                  return true;
+                })
+                .map((f) => (
                 <label key={f.path}>
                   <span className="label-row">
                     {t(f.labelKey)} <Help text={paramHelp(form.preset.substrate, f.path)} testId={`help-${f.path}`} />
                   </span>
                   {f.kind === "select" ? (
-                    <select data-testid={`field-${f.path}`} value={String(form.values[f.path])} onChange={(e) => setValue(f.path, e.target.value)}>
+                    <select
+                      data-testid={`field-${f.path}`}
+                      value={String(form.values[f.path] ?? f.options?.[0]?.value ?? "")}
+                      onChange={(e) => setValue(f.path, e.target.value)}
+                    >
                       {(f.options ?? []).map((o) => (
                         <option key={o.value} value={o.value}>
                           {t(o.labelKey)}

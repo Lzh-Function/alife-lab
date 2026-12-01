@@ -2556,6 +2556,7 @@ MAX_CIV_AGENTS = 1000
 MAX_CIV_RES = 80
 ClimateMode = Literal["dynamic_epochs", "stationary"]
 CivControllerKind = Literal["mlp", "connectome_motif", "connectome_shuffled"]
+CivConnectomeSource = Literal["drosophila_mb", "celegans_command"]
 
 
 class CivilizationWorldWorld(_Frozen):
@@ -2619,6 +2620,23 @@ class CivilizationWorldController(_Frozen):
     hidden_units: Annotated[int, Field(ge=4, le=64)] = 16
     learning_rate: Annotated[float, Field(ge=0.0, le=2.0)] = 0.04
     mutation_sigma: Annotated[float, Field(ge=0.0, le=2.0)] = 0.08
+    connectome_source: CivConnectomeSource | None = None
+
+    @model_validator(mode="after")
+    def _check_connectome(self) -> CivilizationWorldController:
+        if self.kind != "mlp" and self.hidden_units != 16:
+            raise ValueError("connectome_motif/connectome_shuffled requires hidden_units=16")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if out.get("connectome_source") is None:
+            out.pop("connectome_source", None)
+        return out
+
+    def effective_connectome_source(self) -> CivConnectomeSource:
+        return self.connectome_source or "drosophila_mb"
 
 
 class CivilizationWorldDynamics(_Frozen):
@@ -2668,6 +2686,10 @@ CivilizationWorldMetric = Literal[
     "tech_utility",
     "trade_count",
     "division_of_labor_index",
+    "brain_mean_activity",
+    "brain_synchrony",
+    "brain_plasticity_norm",
+    "brain_wiring_intact",
 ]
 
 

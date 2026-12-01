@@ -164,6 +164,7 @@ def serialize_state(state: CivilizationWorldState) -> dict[str, Any]:
             "trade_count": int(state.trade_count),
             "trade_volume": float(state.trade_volume),
             "exchange_override": state.exchange_override,
+            "wiring_override": state.wiring_override,
             "world_width": float(state.world_width),
             "world_height": float(state.world_height),
             "food_cap": float(state.food_cap),
@@ -206,6 +207,11 @@ def deserialize_state(
         inv_b=arrs["inv_b"].copy(),
         dw2=arrs["dw2"].copy(),
         rbase=arrs["rbase"].copy(),
+        brain_v=(
+            arrs["brain_v"].copy()
+            if "brain_v" in arrs
+            else np.zeros((arrs["ids"].shape[0], arrs["b1"].shape[1]), dtype=np.float64)
+        ),
         skills=skills,
     )
     eco = CivEcologyField(
@@ -259,6 +265,7 @@ def deserialize_state(
         trade_count=int(meta.get("trade_count", 0)),
         trade_volume=float(meta.get("trade_volume", 0.0)),
         exchange_override=meta.get("exchange_override"),
+        wiring_override=meta.get("wiring_override"),
         agent_role_uses=role_uses,
         world_width=float(meta.get("world_width", exp.world.width)),
         world_height=float(meta.get("world_height", exp.world.height)),

@@ -942,7 +942,25 @@ export interface CivilizationAgentInfo {
   energy: number;
   inv_a: number;
   inv_b: number;
+  brain_v?: number[];
+  neuron_names?: string[];
   skills: CivilizationSkillInfo[];
+}
+
+export interface CivilizationBrainInfo {
+  controller_kind: "mlp" | "connectome_motif" | "connectome_shuffled" | string;
+  connectome_source: "drosophila_mb" | "celegans_command" | string | null;
+  shuffled: boolean;
+  wiring_override: boolean | null;
+  chem_edge_count: number;
+  gap_edge_count: number;
+  pack_digest: string | null;
+  neuron_names: string[];
+  neuron_roles: string[];
+  per_neuron_mean: number[];
+  mean_activity: number;
+  synchrony: number;
+  plasticity_norm: number;
 }
 
 export interface CivilizationInspection {
@@ -950,6 +968,7 @@ export interface CivilizationInspection {
   tick: number;
   era: number;
   climate: CivilizationClimateInfo;
+  brain?: CivilizationBrainInfo;
   exchange_enabled: boolean;
   ledger_residuals: Record<string, number>;
   summary: CivilizationSummary;

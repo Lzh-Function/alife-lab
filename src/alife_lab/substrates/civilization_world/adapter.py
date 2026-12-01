@@ -11,6 +11,7 @@ from alife_lab import API_CONTRACT_VERSION
 from alife_lab.core.spec import CivilizationWorldExperiment, ExperimentSpec
 from alife_lab.substrates.base import Capabilities, MetricDefinition, PluginManifest
 from alife_lab.substrates.civilization_world import codecs, interventions, model
+from alife_lab.substrates.civilization_world.brain import compute_brain_telemetry
 from alife_lab.substrates.civilization_world.ecology import compute_climate, ledger_residuals
 from alife_lab.substrates.civilization_world.model import CivilizationWorldState
 from alife_lab.substrates.civilization_world.structures import (
@@ -285,11 +286,55 @@ _METRICS = (
         1,
         "never null",
     ),
+    _M(
+        "brain_mean_activity",
+        "metric.brain_mean_activity",
+        "activity",
+        "tick",
+        "Mean absolute recurrent neural membrane activity across citizens.",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "brain_synchrony",
+        "metric.brain_synchrony",
+        "index",
+        "tick",
+        "Population neural coherence across connectome motif neurons.",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "brain_plasticity_norm",
+        "metric.brain_plasticity_norm",
+        "norm",
+        "tick",
+        "Mean lifetime synaptic plasticity magnitude (non-heritable dw2).",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "brain_wiring_intact",
+        "metric.brain_wiring_intact",
+        "flag",
+        "tick",
+        "1 when biological connectome wiring is intact, 0 when shuffled or MLP.",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
 )
 
 CIVILIZATION_WORLD_MANIFEST = PluginManifest(
     plugin_id="alife_lab.substrates.civilization_world",
-    plugin_version="0.1.0",
+    plugin_version="0.2.0",
     api_contract_version=API_CONTRACT_VERSION,
     kind="substrate",
     slug="civilization_world",
@@ -312,6 +357,7 @@ CIVILIZATION_WORLD_MANIFEST = PluginManifest(
             "erase_culture",
             "forbid_exchange",
             "seed_migrants",
+            "shuffle_wiring",
         ),
     ),
     backends=("numpy",),
@@ -379,6 +425,7 @@ class CivilizationWorldAdapter:
         exact = (
             a.tick == b.tick
             and a.era == b.era
+            and a.wiring_override == b.wiring_override
             and a.agents.n == b.agents.n
             and len(a.structures) == len(b.structures)
             and len(a.ruins) == len(b.ruins)
@@ -386,6 +433,7 @@ class CivilizationWorldAdapter:
             and np.array_equal(a.eco.road, b.eco.road)
             and np.array_equal(a.agents.ids, b.agents.ids)
             and np.array_equal(a.agents.energy, b.agents.energy)
+            and np.array_equal(a.agents.brain_v, b.agents.brain_v)
         )
         return {
             "metric": "food_road_l2",
@@ -427,6 +475,30 @@ class CivilizationWorldAdapter:
             if state.exchange_override is None
             else bool(state.exchange_override)
         )
+        motif = model.active_motif(state, exp)
+        brain_t = compute_brain_telemetry(a.brain_v, a.dw2, motif)
+        ctrl = exp.dynamics.controller
+        brain_info: dict[str, Any] = {
+            "controller_kind": ctrl.kind,
+            "connectome_source": motif.source if motif is not None else None,
+            "shuffled": motif.shuffled if motif is not None else False,
+            "wiring_override": state.wiring_override,
+            "chem_edge_count": motif.chem_edge_count if motif is not None else 0,
+            "gap_edge_count": motif.gap_edge_count if motif is not None else 0,
+            "pack_digest": motif.pack_digest if motif is not None else None,
+            "neuron_names": (
+                list(motif.neuron_names)
+                if motif is not None
+                else [f"H{k}" for k in range(ctrl.hidden_units)]
+            ),
+            "neuron_roles": (
+                list(motif.neuron_roles) if motif is not None else ["hidden"] * ctrl.hidden_units
+            ),
+            "per_neuron_mean": brain_t["per_neuron_mean"],
+            "mean_activity": round(float(brain_t["brain_mean_activity"]), 4),
+            "synchrony": round(float(brain_t["brain_synchrony"]), 4),
+            "plasticity_norm": round(float(brain_t["brain_plasticity_norm"]), 4),
+        }
         out: dict[str, Any] = {
             "substrate": "civilization_world",
             "tick": int(state.tick),
@@ -439,6 +511,7 @@ class CivilizationWorldAdapter:
                 "temp_index": climate.temp_index,
                 "override": state.climate_override,
             },
+            "brain": brain_info,
             "exchange_enabled": exchange_on,
             "ledger_residuals": residuals,
             "summary": {
@@ -489,6 +562,8 @@ class CivilizationWorldAdapter:
                 "energy": round(float(a.energy[best_i]), 3),
                 "inv_a": round(float(a.inv_a[best_i]), 3),
                 "inv_b": round(float(a.inv_b[best_i]), 3),
+                "brain_v": [round(float(v), 3) for v in a.brain_v[best_i]],
+                "neuron_names": brain_info["neuron_names"],
                 "skills": skills_info,
             }
         return out

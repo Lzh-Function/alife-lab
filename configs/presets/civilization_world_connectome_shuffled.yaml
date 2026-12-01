@@ -1,0 +1,39 @@
+preset:
+  id: civilization_world_connectome_shuffled
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_connectome_shuffled.title
+  description_key: preset.civilization_world_connectome_shuffled.description
+  overrides:
+    experiment:
+      name: Civilization World — Shuffled Connectome Control
+      dynamics:
+        controller:
+          kind: connectome_shuffled
+          connectome_source: drosophila_mb
+          hidden_units: 16
+      observations:
+        metrics:
+          - population
+          - era
+          - mean_energy
+          - resource_ledger_residual
+          - climate_temp_index
+          - road_coverage
+          - active_structures
+          - active_ruins
+          - ruin_rediscoveries
+          - knowledge_diversity
+          - trade_count
+          - division_of_labor_index
+          - brain_mean_activity
+          - brain_synchrony
+          - brain_plasticity_norm
+          - brain_wiring_intact
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Degree-preserving edge-shuffled null control preserving synapse counts, out-degrees, and
+    excitatory/inhibitory Dale signs while randomizing circuit topology, isolating the specific
+    contribution of biological connectome wiring to neural synchrony and civilization behavior.
+  negative_control: civilization_world_connectome_fly

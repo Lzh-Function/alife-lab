@@ -10,6 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 from alife_lab.core.spec import CivilizationWorldExperiment
+from alife_lab.substrates.civilization_world.brain import ConnectomeMotif, step_connectome_brain
 from alife_lab.substrates.civilization_world.ecology import CivEcologyField, ClimateSnapshot
 from alife_lab.substrates.civilization_world.structures import (
     Ruin,
@@ -58,6 +59,7 @@ class CivAgents:
     inv_b: F64
     dw2: F64
     rbase: F64
+    brain_v: F64  # (n, H) recurrent connectome membrane state (reset to 0 at birth)
     # Cultural layer (ONLY populated by invention, excavation, or explicit transmission)
     skills: list[list[SkillSlot]]
 
@@ -85,6 +87,7 @@ class CivAgents:
             "inv_b": self.inv_b,
             "dw2": self.dw2,
             "rbase": self.rbase,
+            "brain_v": self.brain_v,
         }
 
     def take(self, idx: Any) -> CivAgents:
@@ -168,6 +171,7 @@ def init_agents(
         inv_b=np.zeros(n, dtype=np.float64),
         dw2=np.zeros((n, h, N_ACT), dtype=np.float64),
         rbase=np.zeros(n, dtype=np.float64),
+        brain_v=np.zeros((n, h), dtype=np.float64),
         skills=[[] for _ in range(n)],
     )
 
@@ -221,6 +225,7 @@ def make_offspring(
         inv_b=np.zeros(k, dtype=np.float64),
         dw2=np.zeros((k, h, N_ACT), dtype=np.float64),
         rbase=np.zeros(k, dtype=np.float64),
+        brain_v=np.zeros((k, h), dtype=np.float64),
         skills=[[] for _ in range(k)],
     )
 
@@ -288,8 +293,9 @@ def choose_actions(
     agents: CivAgents,
     sensors: F64,
     rng_policy: np.random.Generator,
+    motif: ConnectomeMotif | None = None,
 ) -> tuple[npt.NDArray[np.int64], F64, F64]:
-    """Vectorized MLP policy returning (actions, hidden, probs)."""
+    """Vectorized MLP or recurrent connectome motif policy returning (actions, hidden, probs)."""
     n = agents.n
     if n == 0:
         h = agents.w1.shape[2]
@@ -298,8 +304,16 @@ def choose_actions(
             np.zeros((0, h), dtype=np.float64),
             np.zeros((0, N_ACT), dtype=np.float64),
         )
-    hidden = np.tanh(np.einsum("ni,nih->nh", sensors, agents.w1) + agents.b1)
-    w_eff = agents.w2 + agents.dw2
+    if motif is not None:
+        hidden = step_connectome_brain(
+            agents.brain_v, sensors, agents.w1, agents.b1, motif, substeps=3, alpha=0.45
+        )
+        agents.brain_v = hidden
+        w_eff = (agents.w2 + agents.dw2) * motif.motor_gate[None, :, :]
+    else:
+        hidden = np.tanh(np.einsum("ni,nih->nh", sensors, agents.w1) + agents.b1)
+        agents.brain_v = hidden
+        w_eff = agents.w2 + agents.dw2
     logits = np.einsum("nh,nha->na", hidden, w_eff) + agents.b2
     logits = logits - np.max(logits, axis=1, keepdims=True)
     exp_l = np.exp(np.clip(logits, -20.0, 20.0))

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   api,
   ApiError,
+  type CivilizationBrainInfo,
   type CivilizationChronicleEvent,
   type CivilizationClimateInfo,
 } from "../lib/api";
@@ -26,6 +27,19 @@ const EVENT_ICONS: Record<string, string> = {
   ruin_formed: "🏚️",
   ruin_rediscovered: "🧭",
   collapse: "📉",
+  wiring_shifted: "🧠",
+};
+
+const ROLE_BAR_COLORS: Record<string, string> = {
+  sensory: "#38bdf8",
+  kc: "#a855f7",
+  inhibitory: "#f43f5e",
+  mbon: "#10b981",
+  dan: "#f59e0b",
+  interneuron: "#8b5cf6",
+  command: "#10b981",
+  motor: "#f97316",
+  hidden: "#64748b",
 };
 
 function formatChronicleEvent(
@@ -43,6 +57,9 @@ function formatChronicleEvent(
     const tr = t(`civ.struct.${s}`);
     return tr !== `civ.struct.${s}` ? tr : s;
   };
+  const wiringStateLabel = d.shuffled
+    ? t("civ.event.wiring_state.shuffled")
+    : t("civ.event.wiring_state.intact");
   const tpl = t(`civ.event.${ev.kind}`);
   if (tpl === `civ.event.${ev.kind}`) return ev.kind;
   return tpl
@@ -56,8 +73,9 @@ function formatChronicleEvent(
     .replace("{kind}", structLabel(d.kind))
     .replace("{sealed_skills}", String(d.sealed_skills ?? 0))
     .replace("{origin_era}", String(d.origin_era ?? 1))
-    .replace("{peak}", String(d.peak ?? 0))
-    .replace("{remaining}", String(d.remaining ?? 0));
+    .replace("{peak}", String(d.peak ?? d.peak_population ?? 0))
+    .replace("{remaining}", String(d.remaining ?? d.remaining_population ?? 0))
+    .replace("{state}", wiringStateLabel);
 }
 
 export function CivilizationPanel({
@@ -99,8 +117,19 @@ export function CivilizationPanel({
 
   const data = q.data;
   const climate: CivilizationClimateInfo | undefined = data?.climate;
+  const brain: CivilizationBrainInfo | undefined = data?.brain;
   const summary = data?.summary;
   const chronicle = data?.chronicle ?? [];
+  const isConnectome = brain !== undefined && brain.controller_kind !== "mlp";
+  const brainModeLabel = !brain
+    ? ""
+    : brain.controller_kind === "mlp"
+      ? t("civ.brain.mode.mlp")
+      : brain.shuffled
+        ? t("civ.brain.mode.shuffled")
+        : brain.connectome_source === "celegans_command"
+          ? t("civ.brain.mode.worm")
+          : t("civ.brain.mode.fly");
   const maxResidual = data?.ledger_residuals
     ? Math.max(0, ...Object.values(data.ledger_residuals))
     : 0;
@@ -239,6 +268,110 @@ export function CivilizationPanel({
         </div>
       )}
 
+      {brain && isConnectome && (
+        <div
+          data-testid="civ-brain-monitor"
+          style={{
+            padding: "0.65rem 0.85rem",
+            borderRadius: "8px",
+            background: brain.shuffled
+              ? "rgba(244, 63, 94, 0.08)"
+              : "rgba(99, 102, 241, 0.09)",
+            border: `1px solid ${brain.shuffled ? "rgba(244, 63, 94, 0.45)" : "rgba(99, 102, 241, 0.4)"}`,
+            marginBottom: "0.85rem",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "0.5rem",
+              marginBottom: "0.5rem",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+              <span>🧠</span>
+              <strong>{t("civ.brain.title")}</strong>
+              <span className={`badge ${brain.shuffled ? "badge-control" : "badge-quick"}`}>
+                {brainModeLabel}
+              </span>
+              <span className="small muted mono">
+                {t("civ.brain.synapses_chem").replace("{n}", String(brain.chem_edge_count))}
+                {brain.gap_edge_count > 0 &&
+                  ` · ${t("civ.brain.synapses_gap").replace("{n}", String(brain.gap_edge_count))}`}
+              </span>
+            </div>
+            <div className="small mono" style={{ display: "flex", gap: "0.85rem", flexWrap: "wrap" }}>
+              <span>
+                {t("civ.brain.activity")} {brain.mean_activity.toFixed(3)}
+              </span>
+              <span>
+                {t("civ.brain.synchrony")} {brain.synchrony.toFixed(3)}
+              </span>
+              <span>
+                {t("civ.brain.plasticity")} {brain.plasticity_norm.toFixed(3)}
+              </span>
+            </div>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(56px, 1fr))",
+              gap: "0.3rem",
+            }}
+          >
+            {brain.neuron_names.map((nName, idx) => {
+              const v = brain.per_neuron_mean[idx] ?? 0;
+              const role = brain.neuron_roles[idx] ?? "hidden";
+              const barColor = ROLE_BAR_COLORS[role] ?? "#64748b";
+              const pct = Math.min(100, Math.round(Math.abs(v) * 100));
+              return (
+                <div
+                  key={`${nName}-${idx}`}
+                  style={{
+                    padding: "0.25rem 0.3rem",
+                    borderRadius: "5px",
+                    background: "rgba(15, 23, 42, 0.25)",
+                    textAlign: "center",
+                  }}
+                  title={`${nName} (${role}): ${v.toFixed(4)}`}
+                >
+                  <div
+                    className="mono"
+                    style={{ fontSize: "0.68rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                  >
+                    {nName}
+                  </div>
+                  <div
+                    style={{
+                      height: "6px",
+                      borderRadius: "3px",
+                      background: "rgba(148, 163, 184, 0.2)",
+                      margin: "0.2rem 0",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${pct}%`,
+                        height: "100%",
+                        background: barColor,
+                        opacity: v >= 0 ? 0.95 : 0.55,
+                      }}
+                    />
+                  </div>
+                  <div className="mono muted" style={{ fontSize: "0.65rem" }}>
+                    {v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div style={{ marginBottom: "0.85rem" }}>
         <div className="small muted" style={{ marginBottom: "0.35rem" }}>
           {t("civ.act.title")}
@@ -303,6 +436,16 @@ export function CivilizationPanel({
           >
             💥 {t("civ.act.destroy_ruins")}
           </button>
+          {isConnectome && brain && (
+            <button
+              type="button"
+              data-testid="civ-btn-shuffle-wiring"
+              disabled={!live}
+              onClick={() => fireAndRefresh("shuffle_wiring", { shuffled: !brain.shuffled })}
+            >
+              🧠 {brain.shuffled ? t("civ.act.restore_wiring") : t("civ.act.shuffle_wiring")}
+            </button>
+          )}
         </div>
       </div>
 

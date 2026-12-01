@@ -103,7 +103,7 @@ const FORBIDDEN_DOC_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = 
   {
     label: "Raw internal identifier",
     regex:
-      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants)\b/,
+      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants|shuffle_wiring|connectome_motif|connectome_shuffled|drosophila_mb|celegans_command)\b/,
   },
   { label: "Source filename", regex: /LeniaND\.py/ },
 ];

@@ -1,0 +1,39 @@
+preset:
+  id: civilization_world_connectome_worm
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_connectome_worm.title
+  description_key: preset.civilization_world_connectome_worm.description
+  overrides:
+    experiment:
+      name: Endless Civilization — C. elegans Command Brain
+      dynamics:
+        controller:
+          kind: connectome_motif
+          connectome_source: celegans_command
+          hidden_units: 16
+      observations:
+        metrics:
+          - population
+          - era
+          - mean_energy
+          - resource_ledger_residual
+          - climate_temp_index
+          - road_coverage
+          - active_structures
+          - active_ruins
+          - ruin_rediscoveries
+          - knowledge_diversity
+          - trade_count
+          - division_of_labor_index
+          - brain_mean_activity
+          - brain_synchrony
+          - brain_plasticity_norm
+          - brain_wiring_intact
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Citizens controlled by a 16-neuron C. elegans chemotaxis and forward/reversal command circuit
+    combining chemical synapses with symmetric bidirectional electrical gap junctions exhibit
+    distinct neural synchrony and ecological foraging dynamics compared to shuffled controls.
+  negative_control: civilization_world_connectome_shuffled

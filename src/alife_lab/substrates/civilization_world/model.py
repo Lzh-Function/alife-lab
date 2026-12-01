@@ -18,6 +18,11 @@ from alife_lab.substrates.civilization_world.agents import (
     init_agents,
     make_offspring,
 )
+from alife_lab.substrates.civilization_world.brain import (
+    ConnectomeMotif,
+    build_connectome_motif,
+    compute_brain_telemetry,
+)
 from alife_lab.substrates.civilization_world.ecology import (
     CivEcologyField,
     ClimateSnapshot,
@@ -87,6 +92,7 @@ class CivilizationWorldState:
     trade_count: int = 0
     trade_volume: float = 0.0
     exchange_override: bool | None = None
+    wiring_override: bool | None = None
     agent_role_uses: dict[int, tuple[int, int, int]] = field(default_factory=dict)
     # Cached geometry & display capacities so render(state) requires no spec
     world_width: float = 40.0
@@ -94,6 +100,25 @@ class CivilizationWorldState:
     food_cap: float = 4.0
     mat_a_cap: float = 3.2
     mat_b_cap: float = 3.2
+
+
+def active_motif(
+    state: CivilizationWorldState, exp: CivilizationWorldExperiment
+) -> ConnectomeMotif | None:
+    """Resolve the active connectome motif (or None for MLP), honoring wiring_override."""
+    ctrl = exp.dynamics.controller
+    if ctrl.kind == "mlp":
+        return None
+    is_shuffled = (
+        ctrl.kind == "connectome_shuffled"
+        if state.wiring_override is None
+        else bool(state.wiring_override)
+    )
+    return build_connectome_motif(
+        ctrl.effective_connectome_source(),
+        shuffled=is_shuffled,
+        seed=int(exp.seed),
+    )
 
 
 def init_world(exp: CivilizationWorldExperiment) -> CivilizationWorldState:
@@ -369,7 +394,8 @@ def step_world(
 
     # 4. Sensory perception & policy choice
     sensors = compute_sensors(a, state.eco, state.structures, state.ruins, climate, exp)
-    actions, hidden, probs = choose_actions(a, sensors, state.rngs["policy"])
+    motif = active_motif(state, exp)
+    actions, hidden, probs = choose_actions(a, sensors, state.rngs["policy"], motif=motif)
 
     # 5. Movement + emergent road carving + terrain elevation cost
     ix_now, iy_now = grid_cells(a.x, a.y, exp)
@@ -958,6 +984,8 @@ def extract_metrics(
     )
     road_cov = float(np.mean(state.eco.road > 0.12))
     mean_road = float(np.mean(state.eco.road))
+    motif = active_motif(state, exp)
+    brain_t = compute_brain_telemetry(a.brain_v, a.dw2, motif)
 
     return {
         "population": float(a.n),
@@ -984,4 +1012,8 @@ def extract_metrics(
         "tech_utility": tech_util,
         "trade_count": float(state.trade_count),
         "division_of_labor_index": _compute_dol(state),
+        "brain_mean_activity": float(brain_t["brain_mean_activity"]),
+        "brain_synchrony": float(brain_t["brain_synchrony"]),
+        "brain_plasticity_norm": float(brain_t["brain_plasticity_norm"]),
+        "brain_wiring_intact": float(brain_t["brain_wiring_intact"]),
     }

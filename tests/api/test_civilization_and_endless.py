@@ -190,3 +190,68 @@ def test_rolling_checkpoint_retention_prunes_old_periodic_only(
     assert sorted(c["simulation_clock"] for c in periodic) == list(range(10, 34, 2))
 
     client.post(f"/api/v1/experiments/{rid}/stop", headers=H)
+
+
+def test_connectome_civilization_api_inspect_and_shuffle_wiring(client: TestClient) -> None:
+    """Verify connectome-hybrid presets, brain telemetry inspect, and live shuffle_wiring."""
+    presets = {p["id"]: p for p in data(client.get("/api/v1/presets"))}
+    assert "civilization_world_connectome_fly" in presets
+    assert "civilization_world_connectome_worm" in presets
+    assert "civilization_world_connectome_shuffled" in presets
+
+    run = data(
+        client.post(
+            "/api/v1/experiments",
+            headers=H,
+            json={
+                "preset_id": "civilization_world_connectome_worm",
+                "profile_id": "local_endless",
+                "overrides": {
+                    "name": "線虫コネクトーム文明テスト",
+                    "runner": {"max_steps": 0, "checkpoint_interval": 20},
+                },
+                "ticks_per_second": 0,
+                "auto_start": True,
+                "start_paused": True,
+            },
+        )
+    )
+    rid = run["id"]
+    wait_state(client, rid, "paused")
+
+    data(client.post(f"/api/v1/experiments/{rid}/step", headers=H, json={"count": 12}))
+    end = time.time() + 10.0
+    while time.time() < end:
+        info = data(client.get(f"/api/v1/experiments/{rid}"))
+        if info["clock"]["value"] >= 12:
+            break
+        time.sleep(0.02)
+
+    insp = data(client.get(f"/api/v1/experiments/{rid}/inspect?x=20&y=20"))
+    assert insp["brain"]["controller_kind"] == "connectome_motif"
+    assert insp["brain"]["connectome_source"] == "celegans_command"
+    assert insp["brain"]["shuffled"] is False
+    assert insp["brain"]["gap_edge_count"] > 0
+    assert len(insp["brain"]["neuron_names"]) == 16
+    assert len(insp["civ_agent"]["brain_v"]) == 16
+
+    iv = data(
+        client.post(
+            f"/api/v1/experiments/{rid}/interventions",
+            headers={**H, "Idempotency-Key": str(uuid.uuid4())},
+            json={
+                "kind": "shuffle_wiring",
+                "payload": {"shuffled": True},
+                "requested_clock": 12,
+            },
+        )
+    )
+    assert iv["status"] in ("accepted", "applied")
+    data(client.post(f"/api/v1/experiments/{rid}/step", headers=H, json={"count": 2}))
+    time.sleep(0.1)
+
+    insp2 = data(client.get(f"/api/v1/experiments/{rid}/inspect?x=20&y=20"))
+    assert insp2["brain"]["shuffled"] is True
+    assert any(ev["kind"] == "wiring_shifted" for ev in insp2["chronicle"])
+
+    client.post(f"/api/v1/experiments/{rid}/stop", headers=H)
