@@ -1,0 +1,49 @@
+preset:
+  id: civilization_world_polities
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_polities.title
+  description_key: preset.civilization_world_polities.description
+  overrides:
+    experiment:
+      name: Endless Civilization — Emergent Polities & Norms
+      dynamics:
+        social:
+          allow_polities: true
+          allow_norms: true
+          allow_symbols: true
+          norm_drift_rate: 0.04
+          symbol_drift_rate: 0.05
+          polity_cluster_threshold: 0.55
+          sanction_cost: 0.08
+          sharing_fraction: 0.12
+      observations:
+        metrics:
+          - population
+          - era
+          - mean_energy
+          - resource_ledger_residual
+          - climate_temp_index
+          - road_coverage
+          - active_structures
+          - active_ruins
+          - ruin_rediscoveries
+          - knowledge_diversity
+          - trade_count
+          - division_of_labor_index
+          - polity_count
+          - largest_polity_share
+          - cultural_polarization
+          - norm_generosity_mean
+          - norm_trust_mean
+          - norm_civic_mean
+          - norm_sanction_mean
+          - altruistic_transfers
+          - sanction_events
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Regional citizens crystallize distinct cultural emblems and emergent spatial-cultural polities,
+    evolving social norms for altruistic sharing, civic structure investment, out-group trade trust,
+    and peer sanctioning under exact mass conservation without any external reward function.
+  negative_control: civilization_world_no_norms

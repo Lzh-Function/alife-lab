@@ -103,7 +103,7 @@ const FORBIDDEN_DOC_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = 
   {
     label: "Raw internal identifier",
     regex:
-      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants|shuffle_wiring|connectome_motif|connectome_shuffled|drosophila_mb|celegans_command)\b/,
+      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants|shuffle_wiring|abolish_norms|shuffle_symbols|allow_polities|allow_norms|allow_symbols|symbol_vec|polity_id|emblem_hex|connectome_motif|connectome_shuffled|drosophila_mb|celegans_command)\b/,
   },
   { label: "Source filename", regex: /LeniaND\.py/ },
 ];
@@ -167,16 +167,20 @@ describe("catalogMeta", () => {
       "connectome_ciona_larva",
       "connectome_chimera_worm_fly_mb",
       "cultural_world_baseline",
+      "civilization_world_polities",
       "fly_embodied_flywire",
       "worm_embodied_crawl",
     ];
     for (const id of mainOrQuick) {
       expect(classifyPreset(id)).not.toBe("control");
     }
+    expect(classifyPreset("civilization_world_polities")).toBe("quick");
 
     const trueControls = [
       "connectome_microns_mm3_shuffled",
       "connectome_h01_cortex_shuffled",
+      "civilization_world_no_norms",
+      "civilization_world_random_symbols",
       "cultural_world_genetic_only",
       "cultural_world_no_composition",
       "fly_embodied_flywire_shuffled",

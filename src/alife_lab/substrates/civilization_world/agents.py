@@ -12,6 +12,10 @@ import numpy.typing as npt
 from alife_lab.core.spec import CivilizationWorldExperiment
 from alife_lab.substrates.civilization_world.brain import ConnectomeMotif, step_connectome_brain
 from alife_lab.substrates.civilization_world.ecology import CivEcologyField, ClimateSnapshot
+from alife_lab.substrates.civilization_world.polities import (
+    seed_initial_norms,
+    seed_initial_symbols,
+)
 from alife_lab.substrates.civilization_world.structures import (
     Ruin,
     Structure,
@@ -61,6 +65,9 @@ class CivAgents:
     rbase: F64
     brain_v: F64  # (n, H) recurrent connectome membrane state (reset to 0 at birth)
     # Cultural layer (ONLY populated by invention, excavation, or explicit transmission)
+    symbol_vec: F64  # (n, 4) unit cultural emblem vector (reset to neutral [0.5]*4 at birth)
+    norms: F64  # (n, 4) [sharing, civic, trust, sanction] in [0, 1] (reset to 0.5 at birth)
+    polity_id: I64  # (n,) emergent polity cluster ID (-1 unaffiliated; reset to -1 at birth)
     skills: list[list[SkillSlot]]
 
     @property
@@ -88,6 +95,9 @@ class CivAgents:
             "dw2": self.dw2,
             "rbase": self.rbase,
             "brain_v": self.brain_v,
+            "symbol_vec": self.symbol_vec,
+            "norms": self.norms,
+            "polity_id": self.polity_id,
         }
 
     def take(self, idx: Any) -> CivAgents:
@@ -152,6 +162,11 @@ def init_agents(
     b2[:, 5] = 0.10  # build_or_maintain
     b2[:, 6] = 0.20  # social_or_excavate
 
+    sc = exp.dynamics.effective_social()
+    symbol_vec = seed_initial_symbols(xs, ys, w, ht, sc.allow_symbols, rng_birth)
+    norms = seed_initial_norms(n, sc.allow_norms, rng_birth)
+    polity_id = np.full(n, -1, dtype=np.int64)
+
     return CivAgents(
         ids=np.arange(start_id, start_id + n, dtype=np.int64),
         parent=np.full(n, -1, dtype=np.int64),
@@ -172,6 +187,9 @@ def init_agents(
         dw2=np.zeros((n, h, N_ACT), dtype=np.float64),
         rbase=np.zeros(n, dtype=np.float64),
         brain_v=np.zeros((n, h), dtype=np.float64),
+        symbol_vec=symbol_vec,
+        norms=norms,
+        polity_id=polity_id,
         skills=[[] for _ in range(n)],
     )
 
@@ -226,6 +244,9 @@ def make_offspring(
         dw2=np.zeros((k, h, N_ACT), dtype=np.float64),
         rbase=np.zeros(k, dtype=np.float64),
         brain_v=np.zeros((k, h), dtype=np.float64),
+        symbol_vec=np.full((k, 4), 0.5, dtype=np.float64),
+        norms=np.full((k, 4), 0.5, dtype=np.float64),
+        polity_id=np.full(k, -1, dtype=np.int64),
         skills=[[] for _ in range(k)],
     )
 

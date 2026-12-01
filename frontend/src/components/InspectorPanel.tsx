@@ -141,6 +141,14 @@ export interface Inspection extends Omit<Partial<SearchInspection>, "region"> {
     inv_b: number;
     brain_v?: number[];
     neuron_names?: string[];
+    polity_id?: number;
+    emblem_hex?: string | null;
+    norms?: {
+      sharing: number;
+      civic: number;
+      trust: number;
+      sanction: number;
+    };
     skills: Array<{
       skill_id: number;
       mode: string;
@@ -486,7 +494,99 @@ export function InspectorPanel({
                     <dd className="mono">
                       A={data.civ_agent.inv_a.toFixed(3)} · B={data.civ_agent.inv_b.toFixed(3)}
                     </dd>
+                    {(data.civ_agent.polity_id !== undefined || data.civ_agent.emblem_hex) && (
+                      <>
+                        <dt>{t("inspector.civ.polity")}</dt>
+                        <dd
+                          className="mono"
+                          data-testid="inspector-civ-polity"
+                          style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}
+                        >
+                          {data.civ_agent.emblem_hex && (
+                            <span
+                              data-testid="inspector-civ-emblem"
+                              style={{
+                                display: "inline-block",
+                                width: "11px",
+                                height: "11px",
+                                borderRadius: "3px",
+                                background: data.civ_agent.emblem_hex,
+                                border: "1px solid rgba(255, 255, 255, 0.35)",
+                                flexShrink: 0,
+                              }}
+                              title={data.civ_agent.emblem_hex}
+                            />
+                          )}
+                          {data.civ_agent.polity_id !== undefined && data.civ_agent.polity_id >= 0 ? (
+                            <span className="badge badge-quick">
+                              {t("inspector.civ.polity_badge").replace("{id}", String(data.civ_agent.polity_id))}
+                            </span>
+                          ) : (
+                            <span className="muted">{t("inspector.civ.unaffiliated")}</span>
+                          )}
+                        </dd>
+                      </>
+                    )}
                   </dl>
+                  {data.civ_agent.norms && (
+                    <details open data-testid="inspector-civ-norms">
+                      <summary>{t("inspector.civ.norms")}</summary>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                          gap: "0.35rem",
+                          marginTop: "0.35rem",
+                        }}
+                      >
+                        {(
+                          [
+                            ["sharing", "civ.social.norm.sharing", "#10b981"],
+                            ["civic", "civ.social.norm.civic", "#38bdf8"],
+                            ["trust", "civ.social.norm.trust", "#a855f7"],
+                            ["sanction", "civ.social.norm.sanction", "#f59e0b"],
+                          ] as const
+                        ).map(([k, labelKey, color]) => {
+                          const val = data.civ_agent!.norms![k];
+                          const pct = Math.max(0, Math.min(100, Math.round(val * 100)));
+                          return (
+                            <div
+                              key={k}
+                              style={{
+                                padding: "0.25rem 0.4rem",
+                                borderRadius: "5px",
+                                background: "rgba(15, 23, 42, 0.25)",
+                              }}
+                            >
+                              <div
+                                className="small"
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  gap: "0.3rem",
+                                  fontSize: "0.75rem",
+                                }}
+                              >
+                                <span>{t(labelKey)}</span>
+                                <span className="mono">{val.toFixed(2)}</span>
+                              </div>
+                              <div
+                                style={{
+                                  height: "5px",
+                                  borderRadius: "3px",
+                                  background: "rgba(148, 163, 184, 0.2)",
+                                  marginTop: "0.2rem",
+                                  overflow: "hidden",
+                                }}
+                              >
+                                <div style={{ width: `${pct}%`, height: "100%", background: color }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  )}
                   {data.civ_agent.brain_v && data.civ_agent.brain_v.length > 0 && (
                     <details open data-testid="inspector-civ-brain">
                       <summary>{t("inspector.civ.brain_activity")}</summary>

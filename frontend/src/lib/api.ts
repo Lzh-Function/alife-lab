@@ -935,6 +935,35 @@ export interface CivilizationSkillInfo {
   ops: string[];
 }
 
+export interface CivilizationNorms {
+  sharing: number;
+  civic: number;
+  trust: number;
+  sanction: number;
+}
+
+export interface CivilizationPolityInfo {
+  polity_id: number;
+  member_count: number;
+  centroid_x: number;
+  centroid_y: number;
+  emblem_hex: string;
+  mean_norms: CivilizationNorms;
+}
+
+export interface CivilizationSocialInfo {
+  polities_enabled: boolean;
+  norms_enabled: boolean;
+  symbols_enabled: boolean;
+  polity_count: number;
+  largest_polity_share: number;
+  cultural_polarization: number;
+  altruistic_transfers: number;
+  sanction_events: number;
+  mean_norms: CivilizationNorms;
+  polities: CivilizationPolityInfo[];
+}
+
 export interface CivilizationAgentInfo {
   id: number;
   parent: number;
@@ -944,6 +973,9 @@ export interface CivilizationAgentInfo {
   inv_b: number;
   brain_v?: number[];
   neuron_names?: string[];
+  polity_id?: number;
+  emblem_hex?: string | null;
+  norms?: CivilizationNorms;
   skills: CivilizationSkillInfo[];
 }
 
@@ -969,6 +1001,7 @@ export interface CivilizationInspection {
   era: number;
   climate: CivilizationClimateInfo;
   brain?: CivilizationBrainInfo;
+  social?: CivilizationSocialInfo;
   exchange_enabled: boolean;
   ledger_residuals: Record<string, number>;
   summary: CivilizationSummary;

@@ -31,6 +31,14 @@ from alife_lab.substrates.civilization_world.ecology import (
     max_ledger_residual,
     step_ecology,
 )
+from alife_lab.substrates.civilization_world.polities import (
+    POLITY_CLUSTER_INTERVAL,
+    Polity,
+    cluster_polities,
+    compute_social_metrics,
+    partner_acceptance,
+    step_social_dynamics,
+)
 from alife_lab.substrates.civilization_world.structures import (
     ChronicleEvent,
     Ruin,
@@ -93,6 +101,11 @@ class CivilizationWorldState:
     trade_volume: float = 0.0
     exchange_override: bool | None = None
     wiring_override: bool | None = None
+    norms_override: bool | None = None
+    polities: list[Polity] = field(default_factory=list)
+    next_polity_id: int = 1
+    altruistic_transfers: int = 0
+    sanction_events: int = 0
     agent_role_uses: dict[int, tuple[int, int, int]] = field(default_factory=dict)
     # Cached geometry & display capacities so render(state) requires no spec
     world_width: float = 40.0
@@ -100,6 +113,14 @@ class CivilizationWorldState:
     food_cap: float = 4.0
     mat_a_cap: float = 3.2
     mat_b_cap: float = 3.2
+
+
+def norms_enabled(state: CivilizationWorldState, exp: CivilizationWorldExperiment) -> bool:
+    """Resolve whether social norms are active, honoring ``norms_override``."""
+    sc = exp.dynamics.effective_social()
+    if state.norms_override is not None:
+        return bool(state.norms_override)
+    return bool(sc.allow_norms)
 
 
 def active_motif(
@@ -140,7 +161,7 @@ def init_world(exp: CivilizationWorldExperiment) -> CivilizationWorldState:
         "era_started",
         {"population": agents.n, "climate": climate.epoch},
     )
-    return CivilizationWorldState(
+    state = CivilizationWorldState(
         eco=eco,
         agents=agents,
         registry=SkillRegistry(),
@@ -161,6 +182,23 @@ def init_world(exp: CivilizationWorldExperiment) -> CivilizationWorldState:
         mat_a_cap=float(exp.dynamics.ecology.material_a_capacity),
         mat_b_cap=float(exp.dynamics.ecology.material_b_capacity),
     )
+    if exp.dynamics.effective_social().allow_polities:
+        state.polities, state.next_polity_id, state.next_event_id = cluster_polities(
+            state.agents.x,
+            state.agents.y,
+            state.agents.symbol_vec,
+            state.agents.norms,
+            state.agents.polity_id,
+            state.polities,
+            state.next_polity_id,
+            exp,
+            0,
+            state.era,
+            state.chronicle,
+            state.next_event_id,
+            log_events=True,
+        )
+    return state
 
 
 def _available_for_skill(proc: SkillProcedure, inv_a: float, inv_b: float) -> float:
@@ -263,6 +301,9 @@ def _apply_local_barter(state: CivilizationWorldState, exp: CivilizationWorldExp
     want_a = [i for i in range(a.n) if a.inv_b[i] >= lot and a.inv_b[i] > a.inv_a[i] + 0.15]
     if not want_b or not want_a:
         return
+    sc = exp.dynamics.effective_social()
+    norms_on = norms_enabled(state, exp)
+    symbols_on = bool(sc.allow_symbols)
     used: set[int] = set()
     for i in want_b:
         if i in used:
@@ -274,6 +315,11 @@ def _apply_local_barter(state: CivilizationWorldState, exp: CivilizationWorldExp
                 continue
             d2 = periodic_dist2(float(a.x[i]), float(a.y[i]), float(a.x[j]), float(a.y[j]), w, h)
             if d2 <= rng_r2 and d2 < best_d2:
+                if norms_on and symbols_on:
+                    trust_ij = 0.5 * (float(a.norms[i, 2]) + float(a.norms[j, 2]))
+                    acc = partner_acceptance(a.symbol_vec[i], a.symbol_vec[j], trust_ij, True, True)
+                    if acc < 0.55 and state.rngs["transmit"].random() >= acc:
+                        continue
                 best_d2 = d2
                 best_j = j
         if best_j >= 0:
@@ -286,6 +332,27 @@ def _apply_local_barter(state: CivilizationWorldState, exp: CivilizationWorldExp
             used.add(best_j)
             state.trade_count += 1
             state.trade_volume += 2.0 * lot
+            if (
+                norms_on
+                and symbols_on
+                and sc.norm_drift_rate > 0.0
+                and float(np.dot(a.symbol_vec[i], a.symbol_vec[best_j])) < 0.55
+            ):
+                delta_t = 0.25 * sc.norm_drift_rate
+                a.norms[i, 2] = min(0.98, float(a.norms[i, 2]) + delta_t)
+                a.norms[best_j, 2] = min(0.98, float(a.norms[best_j, 2]) + delta_t)
+            if symbols_on and sc.symbol_drift_rate > 0.0:
+                rs = 0.20 * sc.symbol_drift_rate
+                vi = a.symbol_vec[i].copy()
+                vj = a.symbol_vec[best_j].copy()
+                ni = (1.0 - rs) * vi + rs * vj
+                nj = (1.0 - rs) * vj + rs * vi
+                ni_n = float(np.linalg.norm(ni))
+                nj_n = float(np.linalg.norm(nj))
+                if ni_n > 1e-12:
+                    a.symbol_vec[i] = ni / ni_n
+                if nj_n > 1e-12:
+                    a.symbol_vec[best_j] = nj / nj_n
 
 
 def _compute_dol(state: CivilizationWorldState) -> float:
@@ -324,6 +391,9 @@ def step_world(
     ecfg = dyn.ecology
     scfg = dyn.structures
     ccfg = dyn.culture
+    soc_cfg = dyn.effective_social()
+    norms_on = norms_enabled(state, exp)
+    symbols_on = bool(soc_cfg.allow_symbols)
 
     # 1. Climate epoch & ecology update
     climate: ClimateSnapshot = compute_climate(
@@ -384,6 +454,22 @@ def step_world(
                     "climate": climate.epoch,
                 },
             )
+            if soc_cfg.allow_polities:
+                state.polities, state.next_polity_id, state.next_event_id = cluster_polities(
+                    state.agents.x,
+                    state.agents.y,
+                    state.agents.symbol_vec,
+                    state.agents.norms,
+                    state.agents.polity_id,
+                    state.polities,
+                    state.next_polity_id,
+                    exp,
+                    next_tick,
+                    state.era,
+                    state.chronicle,
+                    state.next_event_id,
+                    log_events=True,
+                )
         if next_tick % dyn.compaction_interval == 0:
             compact_memory(state)
         return state
@@ -461,11 +547,17 @@ def step_world(
                             gr.last_used_tick = next_tick
                             gr.uses += 1
                             break
-                        if a.energy[i] > 6.5 and gr.food_store < 18.0:
+                        dep_thresh = 6.5 - 1.5 * (float(a.norms[i, 1]) - 0.5) if norms_on else 6.5
+                        if a.energy[i] > dep_thresh and gr.food_store < 18.0:
                             gx, gy = int(ix[i]), int(iy[i])
                             if state.eco.food[gy, gx] > 0.5:
+                                max_dep = (
+                                    0.45 * (0.75 + 0.5 * float(a.norms[i, 1])) if norms_on else 0.45
+                                )
                                 dep = min(
-                                    0.45, float(state.eco.food[gy, gx]) - 0.3, 18.0 - gr.food_store
+                                    max_dep,
+                                    float(state.eco.food[gy, gx]) - 0.3,
+                                    18.0 - gr.food_store,
                                 )
                                 if dep > 0.0:
                                     state.eco.food[gy, gx] -= dep
@@ -681,11 +773,12 @@ def step_world(
                 continue
 
             # Construct a new structure if materials & energy suffice and space is free
+            build_e_thresh = max(3.5, 5.0 - 1.2 * (float(a.norms[i, 1]) - 0.5)) if norms_on else 5.0
             if (
                 len(state.structures) < scfg.max_structures
                 and a.inv_a[i] >= scfg.build_cost_a
                 and a.inv_b[i] >= scfg.build_cost_b
-                and a.energy[i] >= 5.0
+                and a.energy[i] >= build_e_thresh
             ):
                 too_close = any(
                     periodic_dist2(ax_i, ay_i, st.x, st.y, w, h) < 10.0 for st in state.structures
@@ -755,6 +848,20 @@ def step_world(
                             "y": round(ay_i, 1),
                         },
                     )
+
+        # Voluntary civic maintenance by high-civic citizens passing near active structures
+        if norms_on and state.structures:
+            civic_maintainers = np.flatnonzero((a.norms[:, 1] > 0.65) & (actions != 5)).tolist()
+            for i in civic_maintainers:
+                ax_i, ay_i = float(a.x[i]), float(a.y[i])
+                for st in state.structures:
+                    if (
+                        next_tick - st.last_used_tick >= 10
+                        and periodic_dist2(ax_i, ay_i, st.x, st.y, w, h) <= 9.0
+                    ):
+                        st.last_used_tick = next_tick
+                        st.uses += 1
+                        break
 
     # 9. Social teaching, Library learning, & Ancient Ruin Excavation (action 6 + proximity)
     if ccfg.allow_culture:
@@ -846,23 +953,59 @@ def step_world(
                     for j in range(a.n):
                         if j == i:
                             continue
-                        if periodic_dist2(
-                            ax_i, ay_i, float(a.x[j]), float(a.y[j]), w, h
-                        ) <= tx_r2 and learn_skill_into_slots(
-                            a.skills[j],
-                            best_sid,
-                            int(a.ids[i]),
-                            "horizontal",
-                            next_tick,
-                            ccfg.max_skills_per_agent,
-                            state.registry,
-                        ):
-                            a.energy[i] -= ccfg.transmission_cost
-                            a.energy[j] -= ccfg.transmission_cost
-                            break
+                        if periodic_dist2(ax_i, ay_i, float(a.x[j]), float(a.y[j]), w, h) <= tx_r2:
+                            if norms_on and symbols_on:
+                                acc = partner_acceptance(
+                                    a.symbol_vec[i],
+                                    a.symbol_vec[j],
+                                    float(a.norms[i, 2]),
+                                    True,
+                                    True,
+                                )
+                                if acc < 0.55 and state.rngs["transmit"].random() >= acc:
+                                    continue
+                            if learn_skill_into_slots(
+                                a.skills[j],
+                                best_sid,
+                                int(a.ids[i]),
+                                "horizontal",
+                                next_tick,
+                                ccfg.max_skills_per_agent,
+                                state.registry,
+                            ):
+                                a.energy[i] -= ccfg.transmission_cost
+                                a.energy[j] -= ccfg.transmission_cost
+                                if symbols_on and soc_cfg.symbol_drift_rate > 0.0:
+                                    rs = 0.5 * soc_cfg.symbol_drift_rate
+                                    bl = (1.0 - rs) * a.symbol_vec[j] + rs * a.symbol_vec[i]
+                                    bn = float(np.linalg.norm(bl))
+                                    if bn > 1e-12:
+                                        a.symbol_vec[j] = bl / bn
+                                if norms_on and soc_cfg.norm_drift_rate > 0.0:
+                                    rn = 0.5 * soc_cfg.norm_drift_rate
+                                    a.norms[j] = np.clip(
+                                        (1.0 - rn) * a.norms[j] + rn * a.norms[i], 0.02, 0.98
+                                    )
+                                break
 
-    # 10. Local atomic barter exchange
+    # 10. Local atomic barter exchange & in-world social norms/emblem dynamics
     _apply_local_barter(state, exp)
+    if norms_on or symbols_on:
+        d_trans, d_sanc = step_social_dynamics(
+            a.x,
+            a.y,
+            a.energy,
+            a.symbol_vec,
+            a.norms,
+            a.polity_id,
+            state.structures,
+            exp,
+            norms_on=norms_on,
+            symbols_on=symbols_on,
+            rng_tx=state.rngs["transmit"],
+        )
+        state.altruistic_transfers += d_trans
+        state.sanction_events += d_sanc
 
     # 11. Metabolism, aging, lifetime REINFORCE update
     a.energy -= dyn.metabolism * climate.metabolism_mult
@@ -939,6 +1082,24 @@ def step_world(
             },
         )
 
+    # 14b. Periodic emergent polity clustering (every 20 ticks when enabled)
+    if soc_cfg.allow_polities and next_tick % POLITY_CLUSTER_INTERVAL == 0:
+        state.polities, state.next_polity_id, state.next_event_id = cluster_polities(
+            state.agents.x,
+            state.agents.y,
+            state.agents.symbol_vec,
+            state.agents.norms,
+            state.agents.polity_id,
+            state.polities,
+            state.next_polity_id,
+            exp,
+            next_tick,
+            state.era,
+            state.chronicle,
+            state.next_event_id,
+            log_events=True,
+        )
+
     # 15. Periodic bounded memory compaction for infinite-horizon stability
     if next_tick % dyn.compaction_interval == 0:
         compact_memory(state)
@@ -986,6 +1147,14 @@ def extract_metrics(
     mean_road = float(np.mean(state.eco.road))
     motif = active_motif(state, exp)
     brain_t = compute_brain_telemetry(a.brain_v, a.dw2, motif)
+    social_m = compute_social_metrics(
+        a.symbol_vec,
+        a.norms,
+        state.polities,
+        state.altruistic_transfers,
+        state.sanction_events,
+        symbols_on=bool(exp.dynamics.effective_social().allow_symbols),
+    )
 
     return {
         "population": float(a.n),
@@ -1016,4 +1185,5 @@ def extract_metrics(
         "brain_synchrony": float(brain_t["brain_synchrony"]),
         "brain_plasticity_norm": float(brain_t["brain_plasticity_norm"]),
         "brain_wiring_intact": float(brain_t["brain_wiring_intact"]),
+        **social_m,
     }

@@ -2639,6 +2639,17 @@ class CivilizationWorldController(_Frozen):
         return self.connectome_source or "drosophila_mb"
 
 
+class CivilizationWorldSocial(_Frozen):
+    allow_polities: bool = True
+    allow_norms: bool = True
+    allow_symbols: bool = True
+    norm_drift_rate: Annotated[float, Field(ge=0.0, le=0.5)] = 0.04
+    symbol_drift_rate: Annotated[float, Field(ge=0.0, le=0.5)] = 0.05
+    polity_cluster_threshold: Annotated[float, Field(ge=0.1, le=0.95)] = 0.55
+    sanction_cost: Annotated[float, Field(ge=0.0, le=1.0)] = 0.08
+    sharing_fraction: Annotated[float, Field(ge=0.0, le=0.5)] = 0.12
+
+
 class CivilizationWorldDynamics(_Frozen):
     clock_unit: Literal["tick"] = "tick"
     numeric_policy: Literal["float64_numpy"] = "float64_numpy"
@@ -2648,6 +2659,7 @@ class CivilizationWorldDynamics(_Frozen):
     structures: CivilizationWorldStructures = CivilizationWorldStructures()
     culture: CivilizationWorldCulture = CivilizationWorldCulture()
     controller: CivilizationWorldController = CivilizationWorldController()
+    social: CivilizationWorldSocial | None = None
     initial_energy: Annotated[float, Field(gt=0.0, le=1000.0)] = 5.5
     metabolism: Annotated[float, Field(ge=0.0, le=10.0)] = 0.042
     move_cost: Annotated[float, Field(ge=0.0, le=10.0)] = 0.016
@@ -2655,6 +2667,22 @@ class CivilizationWorldDynamics(_Frozen):
     max_age: Annotated[int, Field(ge=50, le=10_000)] = 360
     max_population: Annotated[int, Field(ge=8, le=MAX_CIV_AGENTS)] = 280
     compaction_interval: Annotated[int, Field(ge=20, le=10_000)] = 200
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if out.get("social") is None:
+            out.pop("social", None)
+        return out
+
+    def effective_social(self) -> CivilizationWorldSocial:
+        if self.social is None:
+            return CivilizationWorldSocial(
+                allow_polities=False,
+                allow_norms=False,
+                allow_symbols=False,
+            )
+        return self.social
 
 
 class CivilizationWorldInitialization(_Frozen):
@@ -2690,6 +2718,15 @@ CivilizationWorldMetric = Literal[
     "brain_synchrony",
     "brain_plasticity_norm",
     "brain_wiring_intact",
+    "polity_count",
+    "largest_polity_share",
+    "cultural_polarization",
+    "norm_generosity_mean",
+    "norm_trust_mean",
+    "norm_civic_mean",
+    "norm_sanction_mean",
+    "altruistic_transfers",
+    "sanction_events",
 ]
 
 

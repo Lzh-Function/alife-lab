@@ -8,6 +8,8 @@ import {
   type CivilizationBrainInfo,
   type CivilizationChronicleEvent,
   type CivilizationClimateInfo,
+  type CivilizationNorms,
+  type CivilizationSocialInfo,
 } from "../lib/api";
 import { useT } from "../i18n";
 
@@ -28,7 +30,23 @@ const EVENT_ICONS: Record<string, string> = {
   ruin_rediscovered: "🧭",
   collapse: "📉",
   wiring_shifted: "🧠",
+  polity_emerged: "🛡️",
+  polity_split: "🔱",
+  polity_dissolved: "🌫️",
+  norms_abolished: "📜",
+  symbols_shuffled: "🎨",
 };
+
+const NORM_ITEMS: ReadonlyArray<{
+  key: keyof CivilizationNorms;
+  labelKey: string;
+  color: string;
+}> = [
+  { key: "sharing", labelKey: "civ.social.norm.sharing", color: "#10b981" },
+  { key: "civic", labelKey: "civ.social.norm.civic", color: "#38bdf8" },
+  { key: "trust", labelKey: "civ.social.norm.trust", color: "#a855f7" },
+  { key: "sanction", labelKey: "civ.social.norm.sanction", color: "#f59e0b" },
+];
 
 const ROLE_BAR_COLORS: Record<string, string> = {
   sensory: "#38bdf8",
@@ -60,6 +78,9 @@ function formatChronicleEvent(
   const wiringStateLabel = d.shuffled
     ? t("civ.event.wiring_state.shuffled")
     : t("civ.event.wiring_state.intact");
+  const normsStateLabel = d.norms_enabled
+    ? t("civ.event.norms_state.enabled")
+    : t("civ.event.norms_state.disabled");
   const tpl = t(`civ.event.${ev.kind}`);
   if (tpl === `civ.event.${ev.kind}`) return ev.kind;
   return tpl
@@ -75,7 +96,14 @@ function formatChronicleEvent(
     .replace("{origin_era}", String(d.origin_era ?? 1))
     .replace("{peak}", String(d.peak ?? d.peak_population ?? 0))
     .replace("{remaining}", String(d.remaining ?? d.remaining_population ?? 0))
-    .replace("{state}", wiringStateLabel);
+    .replace("{state}", wiringStateLabel)
+    .replace("{id}", String(d.polity_id ?? 0))
+    .replace("{parent}", String(d.parent_polity_id ?? 0))
+    .replace("{child}", String(d.child_polity_id ?? 0))
+    .replace("{members}", String(d.members ?? 0))
+    .replace("{ticks}", String(d.age_ticks ?? 0))
+    .replace("{count}", String(d.cleared_agents ?? d.agents_shuffled ?? 0))
+    .replace("{norms_state}", normsStateLabel);
 }
 
 export function CivilizationPanel({
@@ -118,9 +146,13 @@ export function CivilizationPanel({
   const data = q.data;
   const climate: CivilizationClimateInfo | undefined = data?.climate;
   const brain: CivilizationBrainInfo | undefined = data?.brain;
+  const social: CivilizationSocialInfo | undefined = data?.social;
   const summary = data?.summary;
   const chronicle = data?.chronicle ?? [];
   const isConnectome = brain !== undefined && brain.controller_kind !== "mlp";
+  const hasSocial = Boolean(
+    social && (social.polities_enabled || social.norms_enabled || social.symbols_enabled),
+  );
   const brainModeLabel = !brain
     ? ""
     : brain.controller_kind === "mlp"
@@ -372,6 +404,237 @@ export function CivilizationPanel({
         </div>
       )}
 
+      {hasSocial && social && (
+        <div
+          data-testid="civ-social-monitor"
+          style={{
+            padding: "0.65rem 0.85rem",
+            borderRadius: "8px",
+            background: social.norms_enabled
+              ? "rgba(16, 185, 129, 0.08)"
+              : "rgba(244, 63, 94, 0.08)",
+            border: `1px solid ${social.norms_enabled ? "rgba(16, 185, 129, 0.4)" : "rgba(244, 63, 94, 0.45)"}`,
+            marginBottom: "0.85rem",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "0.5rem",
+              marginBottom: "0.55rem",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+              <span>🛡️</span>
+              <strong>{t("civ.social.title")}</strong>
+              <span className={`badge ${social.norms_enabled ? "badge-quick" : "badge-control"}`}>
+                {social.norms_enabled ? t("civ.social.norms_on") : t("civ.social.norms_off")}
+              </span>
+              {social.symbols_enabled && (
+                <span className="badge">{t("civ.social.symbols_on")}</span>
+              )}
+            </div>
+            <div
+              className="small mono"
+              data-testid="civ-social-kpis"
+              style={{ display: "flex", gap: "0.85rem", flexWrap: "wrap" }}
+            >
+              <span>
+                {t("civ.social.polity_count")} <strong>{social.polity_count}</strong>
+              </span>
+              <span>
+                {t("civ.social.largest_share")}{" "}
+                <strong>{(social.largest_polity_share * 100).toFixed(1)}%</strong>
+              </span>
+              <span>
+                {t("civ.social.polarization")}{" "}
+                <strong>{social.cultural_polarization.toFixed(3)}</strong>
+              </span>
+              <span>
+                {t("civ.social.transfers")} <strong>{social.altruistic_transfers}</strong>
+              </span>
+              <span>
+                {t("civ.social.sanctions")} <strong>{social.sanction_events}</strong>
+              </span>
+            </div>
+          </div>
+
+          <div
+            data-testid="civ-social-norms-strip"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+              gap: "0.45rem",
+              marginBottom: "0.65rem",
+            }}
+          >
+            {NORM_ITEMS.map((item) => {
+              const val = social.mean_norms[item.key] ?? 0;
+              const pct = Math.max(0, Math.min(100, Math.round(val * 100)));
+              return (
+                <div
+                  key={item.key}
+                  style={{
+                    padding: "0.35rem 0.5rem",
+                    borderRadius: "6px",
+                    background: "rgba(15, 23, 42, 0.25)",
+                  }}
+                >
+                  <div
+                    className="small"
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "baseline",
+                      gap: "0.35rem",
+                    }}
+                  >
+                    <span>{t(item.labelKey)}</span>
+                    <strong className="mono">{val.toFixed(2)}</strong>
+                  </div>
+                  <div
+                    style={{
+                      height: "6px",
+                      borderRadius: "3px",
+                      background: "rgba(148, 163, 184, 0.2)",
+                      marginTop: "0.25rem",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${pct}%`,
+                        height: "100%",
+                        background: item.color,
+                        opacity: social.norms_enabled ? 0.95 : 0.4,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div data-testid="civ-social-polities">
+            <div className="small muted" style={{ marginBottom: "0.35rem" }}>
+              {t("civ.social.polities_heading")} ({social.polities.length})
+            </div>
+            {social.polities.length === 0 ? (
+              <p className="muted small" style={{ margin: 0 }}>
+                {t("civ.social.no_polities")}
+              </p>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+                  gap: "0.45rem",
+                }}
+              >
+                {social.polities.map((polity) => (
+                  <div
+                    key={polity.polity_id}
+                    data-testid={`civ-polity-card-${polity.polity_id}`}
+                    style={{
+                      padding: "0.45rem 0.55rem",
+                      borderRadius: "6px",
+                      background: "rgba(15, 23, 42, 0.28)",
+                      border: `1px solid ${polity.emblem_hex}66`,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "0.4rem",
+                        marginBottom: "0.3rem",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                        <span
+                          style={{
+                            display: "inline-block",
+                            width: "12px",
+                            height: "12px",
+                            borderRadius: "3px",
+                            background: polity.emblem_hex,
+                            border: "1px solid rgba(255, 255, 255, 0.4)",
+                            flexShrink: 0,
+                          }}
+                          title={polity.emblem_hex}
+                        />
+                        <strong className="small">
+                          {t("civ.social.polity_label").replace("{id}", String(polity.polity_id))}
+                        </strong>
+                      </div>
+                      <span className="small mono muted">
+                        {t("civ.social.members").replace("{n}", String(polity.member_count))} · (
+                        {polity.centroid_x.toFixed(0)}, {polity.centroid_y.toFixed(0)})
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                        gap: "0.25rem",
+                      }}
+                    >
+                      {NORM_ITEMS.map((item) => {
+                        const v = polity.mean_norms[item.key] ?? 0;
+                        const pct = Math.max(0, Math.min(100, Math.round(v * 100)));
+                        return (
+                          <div
+                            key={item.key}
+                            title={`${t(item.labelKey)}: ${v.toFixed(3)}`}
+                            style={{ textAlign: "center" }}
+                          >
+                            <div
+                              className="muted"
+                              style={{
+                                fontSize: "0.62rem",
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                            >
+                              {t(item.labelKey)}
+                            </div>
+                            <div
+                              style={{
+                                height: "4px",
+                                borderRadius: "2px",
+                                background: "rgba(148, 163, 184, 0.2)",
+                                margin: "0.15rem 0",
+                                overflow: "hidden",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  width: `${pct}%`,
+                                  height: "100%",
+                                  background: item.color,
+                                }}
+                              />
+                            </div>
+                            <div className="mono muted" style={{ fontSize: "0.62rem" }}>
+                              {v.toFixed(2)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <div style={{ marginBottom: "0.85rem" }}>
         <div className="small muted" style={{ marginBottom: "0.35rem" }}>
           {t("civ.act.title")}
@@ -446,6 +709,26 @@ export function CivilizationPanel({
               🧠 {brain.shuffled ? t("civ.act.restore_wiring") : t("civ.act.shuffle_wiring")}
             </button>
           )}
+          {hasSocial && social && (
+            <>
+              <button
+                type="button"
+                data-testid="civ-btn-abolish-norms"
+                disabled={!live}
+                onClick={() => fireAndRefresh("abolish_norms", { enabled: !social.norms_enabled })}
+              >
+                📜 {social.norms_enabled ? t("civ.act.abolish_norms") : t("civ.act.restore_norms")}
+              </button>
+              <button
+                type="button"
+                data-testid="civ-btn-shuffle-symbols"
+                disabled={!live}
+                onClick={() => fireAndRefresh("shuffle_symbols", {})}
+              >
+                🎨 {t("civ.act.shuffle_symbols")}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -459,18 +742,38 @@ export function CivilizationPanel({
             data-testid="civ-chronicle-list"
             style={{ maxHeight: "220px", overflowY: "auto", paddingRight: "0.3rem" }}
           >
-            {chronicle.map((ev) => (
-              <li
-                key={ev.event_id}
-                style={{ display: "flex", gap: "0.5rem", alignItems: "baseline", padding: "0.2rem 0" }}
-              >
-                <span>{EVENT_ICONS[ev.kind] ?? "•"}</span>
-                <span className="mono muted" style={{ whiteSpace: "nowrap" }}>
-                  E{ev.era} · t={ev.tick}
-                </span>
-                <span>{formatChronicleEvent(ev, t)}</span>
-              </li>
-            ))}
+            {chronicle.map((ev) => {
+              const emblemHex =
+                typeof ev.detail?.emblem_hex === "string" && /^#[0-9a-fA-F]{3,8}$/.test(ev.detail.emblem_hex)
+                  ? ev.detail.emblem_hex
+                  : null;
+              return (
+                <li
+                  key={ev.event_id}
+                  style={{ display: "flex", gap: "0.5rem", alignItems: "baseline", padding: "0.2rem 0" }}
+                >
+                  <span>{EVENT_ICONS[ev.kind] ?? "•"}</span>
+                  <span className="mono muted" style={{ whiteSpace: "nowrap" }}>
+                    E{ev.era} · t={ev.tick}
+                  </span>
+                  {emblemHex && (
+                    <span
+                      style={{
+                        display: "inline-block",
+                        width: "10px",
+                        height: "10px",
+                        borderRadius: "2px",
+                        background: emblemHex,
+                        border: "1px solid rgba(255, 255, 255, 0.35)",
+                        alignSelf: "center",
+                        flexShrink: 0,
+                      }}
+                    />
+                  )}
+                  <span>{formatChronicleEvent(ev, t)}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

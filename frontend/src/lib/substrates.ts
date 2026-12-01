@@ -712,6 +712,9 @@ export const FORM_FIELDS: Record<SubstrateId, FormField[]> = {
     { path: "dynamics.ecology.allow_migration_reseed", labelKey: "form.civ.allow_migration_reseed", kind: "bool" },
     { path: "dynamics.culture.allow_culture", labelKey: "form.civ.allow_culture", kind: "bool" },
     { path: "dynamics.culture.allow_exchange", labelKey: "form.civ.allow_exchange", kind: "bool" },
+    { path: "dynamics.social.allow_polities", labelKey: "form.civ.allow_polities", kind: "bool" },
+    { path: "dynamics.social.allow_norms", labelKey: "form.civ.allow_norms", kind: "bool" },
+    { path: "dynamics.social.allow_symbols", labelKey: "form.civ.allow_symbols", kind: "bool" },
     ...RUNNER,
   ],
   worm_embodied: [

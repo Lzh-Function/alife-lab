@@ -371,3 +371,184 @@ def test_shuffle_wiring_intervention_and_mlp_rejection() -> None:
     st_mlp = ad.initialize(spec_mlp)
     with pytest.raises(ValueError, match="connectome"):
         ad.apply_intervention(st_mlp, spec_mlp, "shuffle_wiring", {"shuffled": True})
+
+
+@pytest.mark.parametrize(
+    "preset_id",
+    [
+        "civilization_world_polities",
+        "civilization_world_no_norms",
+        "civilization_world_random_symbols",
+    ],
+)
+def test_polities_presets_conservation_render_and_negative_controls(preset_id: str) -> None:
+    """Verify Slice 3 presets run 220 ticks with exact conservation, valid RGB, and controls."""
+    spec = _preset(preset_id)
+    ad = get_adapter("civilization_world")
+    state = ad.initialize(spec)
+
+    for _ in range(220):
+        state = ad.step(state, spec)
+
+    m = ad.metrics(state, spec)
+    assert m["resource_ledger_residual"] < 1e-8
+    assert m["population"] > 0
+
+    header, raw = ad.render(state)
+    assert header["codec"] == "field_u8"
+    assert header["channels"] == 3
+    assert len(raw) == header["width"] * header["height"] * 3
+
+    if preset_id == "civilization_world_polities":
+        assert m["polity_count"] >= 1.0
+        assert m["largest_polity_share"] > 0.0
+        assert m["cultural_polarization"] > 0.0
+        assert (
+            m["altruistic_transfers"] > 0.0
+            or m["sanction_events"] > 0.0
+            or float(np.std(state.agents.norms)) > 0.02
+        )
+    elif preset_id == "civilization_world_no_norms":
+        assert m["altruistic_transfers"] == 0.0
+        assert m["sanction_events"] == 0.0
+        assert np.all(state.agents.norms == 0.5)
+        assert m["norm_generosity_mean"] == 0.5
+        assert m["norm_civic_mean"] == 0.5
+        assert m["norm_trust_mean"] == 0.5
+        assert m["norm_sanction_mean"] == 0.5
+        assert m["polity_count"] >= 1.0
+        assert m["cultural_polarization"] > 0.0
+    elif preset_id == "civilization_world_random_symbols":
+        assert m["cultural_polarization"] == 0.0
+        assert np.allclose(state.agents.symbol_vec, 0.5)
+        assert float(np.std(state.agents.norms)) > 0.02
+
+
+def test_polities_strict_3layer_separation_and_bit_exact_checkpoint() -> None:
+    """Verify offspring never inherit norms/polity/emblem and checkpoint round-trip is bit-exact."""
+    spec = _preset("civilization_world_polities")
+    ad = get_adapter("civilization_world")
+    st_a = ad.initialize(spec)
+    for _ in range(80):
+        st_a = ad.step(st_a, spec)
+
+    affiliated = np.flatnonzero(st_a.agents.polity_id >= 0)
+    assert affiliated.size >= 2
+    parents = affiliated[:2].astype(np.int64)
+    assert not np.allclose(st_a.agents.norms[parents], 0.5)
+    assert not np.allclose(st_a.agents.symbol_vec[parents], 0.5)
+
+    # Strict 3-layer separation: biological birth resets cultural emblem, norms, polity, and brain
+    children = make_offspring(
+        st_a.agents,
+        parents,
+        spec.experiment,  # type: ignore[arg-type]
+        tick=st_a.tick,
+        start_id=st_a.next_id,
+        rng_birth=np.random.default_rng(11),
+    )
+    assert np.all(children.norms == 0.5)
+    assert np.all(children.polity_id == -1)
+    assert np.all(children.symbol_vec == 0.5)
+    assert np.all(children.dw2 == 0.0)
+    assert np.all(children.brain_v == 0.0)
+    assert all(len(s) == 0 for s in children.skills)
+
+    # Bit-exact checkpoint round-trip (symbol_vec, norms, polity_id, polities, norms_override)
+    st_a, _ = ad.apply_intervention(st_a, spec, "abolish_norms", {"enabled": True})
+    assert st_a.norms_override is True
+    payload = ad.serialize_state(st_a)
+    st_b = ad.deserialize_state(payload, spec)
+    assert ad.state_distance(st_a, st_b)["exact_equal"] is True
+    assert st_a.norms_override == st_b.norms_override
+    assert [p.to_json() for p in st_a.polities] == [p.to_json() for p in st_b.polities]
+    assert np.array_equal(st_a.agents.symbol_vec, st_b.agents.symbol_vec)
+    assert np.array_equal(st_a.agents.norms, st_b.agents.norms)
+    assert np.array_equal(st_a.agents.polity_id, st_b.agents.polity_id)
+
+    for _ in range(40):
+        st_a = ad.step(st_a, spec)
+        st_b = ad.step(st_b, spec)
+    assert ad.state_distance(st_a, st_b)["exact_equal"] is True
+    assert [p.to_json() for p in st_a.polities] == [p.to_json() for p in st_b.polities]
+    assert ad.metrics(st_a, spec) == ad.metrics(st_b, spec)
+
+
+def test_polities_interventions_abolish_norms_and_shuffle_symbols() -> None:
+    """Verify abolish_norms and shuffle_symbols receipts, chronicle, state, and conservation."""
+    spec = _preset("civilization_world_polities")
+    ad = get_adapter("civilization_world")
+    st = ad.initialize(spec)
+    for _ in range(80):
+        st = ad.step(st, spec)
+
+    # 1. Abolish norms -> resets all norms to 0.5, freezes transfers/sanctions, logs chronicle
+    n_before = st.agents.n
+    st, rc_off = ad.apply_intervention(st, spec, "abolish_norms", {"enabled": False})
+    assert rc_off == {"norms_enabled": False, "agents_reset": n_before}
+    assert st.norms_override is False
+    assert np.all(st.agents.norms == 0.5)
+    assert all(p.mean_norms == (0.5, 0.5, 0.5, 0.5) for p in st.polities)
+    assert any(
+        ev.kind == "norms_abolished"
+        and ev.detail.get("norms_enabled") is False
+        and ev.detail.get("cleared_agents") == n_before
+        for ev in st.chronicle
+    )
+
+    trans_before = st.altruistic_transfers
+    sanc_before = st.sanction_events
+    for _ in range(20):
+        st = ad.step(st, spec)
+    assert st.altruistic_transfers == trans_before
+    assert st.sanction_events == sanc_before
+    assert np.all(st.agents.norms == 0.5)
+    assert ad.metrics(st, spec)["resource_ledger_residual"] < 1e-8
+
+    # Re-enable norms via toggle (empty payload)
+    st, rc_on = ad.apply_intervention(st, spec, "abolish_norms", {})
+    assert rc_on == {"norms_enabled": True, "agents_reset": 0}
+    assert st.norms_override is True
+    for _ in range(20):
+        st = ad.step(st, spec)
+    assert not np.allclose(st.agents.norms, 0.5)
+
+    # 2. Shuffle symbols -> permutes citizen emblems, reclusters, logs chronicle, conserves mass
+    sym_before = st.agents.symbol_vec.copy()
+    st, rc_shuf = ad.apply_intervention(st, spec, "shuffle_symbols", {})
+    assert rc_shuf["agents_shuffled"] == st.agents.n
+    assert rc_shuf["polity_count"] == len(st.polities)
+    assert not np.array_equal(sym_before, st.agents.symbol_vec)
+    assert np.allclose(sym_before.sum(axis=0), st.agents.symbol_vec.sum(axis=0))
+    assert any(
+        ev.kind == "symbols_shuffled" and ev.detail.get("agents_shuffled") == st.agents.n
+        for ev in st.chronicle
+    )
+
+    for _ in range(20):
+        st = ad.step(st, spec)
+    assert ad.metrics(st, spec)["resource_ledger_residual"] < 1e-8
+
+
+def test_slice1_and_slice2_presets_omit_social_for_stable_spec_hash() -> None:
+    """Verify Slice 1 & 2 presets omit dynamics.social so their spec hashes stay unchanged."""
+    legacy_presets = (
+        "civilization_world_endless",
+        "civilization_world_no_ruins",
+        "civilization_world_no_roads",
+        "civilization_world_stationary_climate",
+        "civilization_world_no_culture",
+        "civilization_world_connectome_fly",
+        "civilization_world_connectome_worm",
+        "civilization_world_connectome_shuffled",
+    )
+    for pid in legacy_presets:
+        spec = _preset(pid)
+        dyn = spec.experiment.dynamics  # type: ignore[union-attr]
+        assert dyn.social is None
+        eff = dyn.effective_social()
+        assert eff.allow_polities is False
+        assert eff.allow_norms is False
+        assert eff.allow_symbols is False
+        dumped = spec.model_dump(mode="json")
+        assert "social" not in dumped["experiment"]["dynamics"]

@@ -14,6 +14,10 @@ from alife_lab.substrates.civilization_world import codecs, interventions, model
 from alife_lab.substrates.civilization_world.brain import compute_brain_telemetry
 from alife_lab.substrates.civilization_world.ecology import compute_climate, ledger_residuals
 from alife_lab.substrates.civilization_world.model import CivilizationWorldState
+from alife_lab.substrates.civilization_world.polities import (
+    compute_social_metrics,
+    emblem_vec_to_hex,
+)
 from alife_lab.substrates.civilization_world.structures import (
     periodic_dist2,
     ruin_mass_totals,
@@ -330,11 +334,110 @@ _METRICS = (
         1,
         "never null",
     ),
+    _M(
+        "polity_count",
+        "metric.polity_count",
+        "polities",
+        "tick",
+        "Number of active emergent spatial-cultural polity clusters.",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "largest_polity_share",
+        "metric.largest_polity_share",
+        "fraction",
+        "tick",
+        "Share of living citizens belonging to the largest emergent polity.",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "cultural_polarization",
+        "metric.cultural_polarization",
+        "index",
+        "tick",
+        "Emblem vector dispersion across living citizens (0 uniform, 1 maximally polarized).",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "norm_generosity_mean",
+        "metric.norm_generosity_mean",
+        "index",
+        "tick",
+        "Population mean sharing/generosity social norm in [0, 1].",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "norm_trust_mean",
+        "metric.norm_trust_mean",
+        "index",
+        "tick",
+        "Population mean out-group trust social norm in [0, 1].",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "norm_civic_mean",
+        "metric.norm_civic_mean",
+        "index",
+        "tick",
+        "Population mean civic investment social norm in [0, 1].",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "norm_sanction_mean",
+        "metric.norm_sanction_mean",
+        "index",
+        "tick",
+        "Population mean peer sanction social norm in [0, 1].",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "altruistic_transfers",
+        "metric.altruistic_transfers",
+        "count",
+        "tick",
+        "Cumulative voluntary energy sharing transfers to needy neighbors.",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
+    _M(
+        "sanction_events",
+        "metric.sanction_events",
+        "count",
+        "tick",
+        "Cumulative costly peer sanctions applied to low-sharing free-riders.",
+        "none",
+        "every tick",
+        1,
+        "never null",
+    ),
 )
 
 CIVILIZATION_WORLD_MANIFEST = PluginManifest(
     plugin_id="alife_lab.substrates.civilization_world",
-    plugin_version="0.2.0",
+    plugin_version="0.3.0",
     api_contract_version=API_CONTRACT_VERSION,
     kind="substrate",
     slug="civilization_world",
@@ -358,6 +461,8 @@ CIVILIZATION_WORLD_MANIFEST = PluginManifest(
             "forbid_exchange",
             "seed_migrants",
             "shuffle_wiring",
+            "abolish_norms",
+            "shuffle_symbols",
         ),
     ),
     backends=("numpy",),
@@ -426,14 +531,22 @@ class CivilizationWorldAdapter:
             a.tick == b.tick
             and a.era == b.era
             and a.wiring_override == b.wiring_override
+            and a.norms_override == b.norms_override
+            and a.next_polity_id == b.next_polity_id
+            and a.altruistic_transfers == b.altruistic_transfers
+            and a.sanction_events == b.sanction_events
             and a.agents.n == b.agents.n
             and len(a.structures) == len(b.structures)
             and len(a.ruins) == len(b.ruins)
+            and len(a.polities) == len(b.polities)
             and np.array_equal(a.eco.food, b.eco.food)
             and np.array_equal(a.eco.road, b.eco.road)
             and np.array_equal(a.agents.ids, b.agents.ids)
             and np.array_equal(a.agents.energy, b.agents.energy)
             and np.array_equal(a.agents.brain_v, b.agents.brain_v)
+            and np.array_equal(a.agents.symbol_vec, b.agents.symbol_vec)
+            and np.array_equal(a.agents.norms, b.agents.norms)
+            and np.array_equal(a.agents.polity_id, b.agents.polity_id)
         )
         return {
             "metric": "food_road_l2",
@@ -499,6 +612,34 @@ class CivilizationWorldAdapter:
             "synchrony": round(float(brain_t["brain_synchrony"]), 4),
             "plasticity_norm": round(float(brain_t["brain_plasticity_norm"]), 4),
         }
+        soc_cfg = exp.dynamics.effective_social()
+        norms_on = model.norms_enabled(state, exp)
+        symbols_on = bool(soc_cfg.allow_symbols)
+        social_m = compute_social_metrics(
+            a.symbol_vec,
+            a.norms,
+            state.polities,
+            state.altruistic_transfers,
+            state.sanction_events,
+            symbols_on=symbols_on,
+        )
+        social_info: dict[str, Any] = {
+            "polities_enabled": bool(soc_cfg.allow_polities),
+            "norms_enabled": bool(norms_on),
+            "symbols_enabled": bool(symbols_on),
+            "polity_count": len(state.polities),
+            "largest_polity_share": round(float(social_m["largest_polity_share"]), 4),
+            "cultural_polarization": round(float(social_m["cultural_polarization"]), 4),
+            "altruistic_transfers": int(state.altruistic_transfers),
+            "sanction_events": int(state.sanction_events),
+            "mean_norms": {
+                "sharing": round(float(social_m["norm_generosity_mean"]), 4),
+                "civic": round(float(social_m["norm_civic_mean"]), 4),
+                "trust": round(float(social_m["norm_trust_mean"]), 4),
+                "sanction": round(float(social_m["norm_sanction_mean"]), 4),
+            },
+            "polities": [p.to_inspect_dict() for p in state.polities[:24]],
+        }
         out: dict[str, Any] = {
             "substrate": "civilization_world",
             "tick": int(state.tick),
@@ -512,6 +653,7 @@ class CivilizationWorldAdapter:
                 "override": state.climate_override,
             },
             "brain": brain_info,
+            "social": social_info,
             "exchange_enabled": exchange_on,
             "ledger_residuals": residuals,
             "summary": {
@@ -555,6 +697,13 @@ class CivilizationWorldAdapter:
                         "ops": list(proc.ops) if proc else [],
                     }
                 )
+            polity_hex_map = {p.polity_id: p.emblem_hex for p in state.polities}
+            ag_pid = int(a.polity_id[best_i])
+            ag_hex: str | None = (
+                polity_hex_map.get(ag_pid) or emblem_vec_to_hex(a.symbol_vec[best_i])
+                if ag_pid >= 0
+                else None
+            )
             out["civ_agent"] = {
                 "id": int(a.ids[best_i]),
                 "parent": int(a.parent[best_i]),
@@ -564,6 +713,14 @@ class CivilizationWorldAdapter:
                 "inv_b": round(float(a.inv_b[best_i]), 3),
                 "brain_v": [round(float(v), 3) for v in a.brain_v[best_i]],
                 "neuron_names": brain_info["neuron_names"],
+                "polity_id": ag_pid,
+                "emblem_hex": ag_hex,
+                "norms": {
+                    "sharing": round(float(a.norms[best_i, 0]), 3),
+                    "civic": round(float(a.norms[best_i, 1]), 3),
+                    "trust": round(float(a.norms[best_i, 2]), 3),
+                    "sanction": round(float(a.norms[best_i, 3]), 3),
+                },
                 "skills": skills_info,
             }
         return out

@@ -255,3 +255,118 @@ def test_connectome_civilization_api_inspect_and_shuffle_wiring(client: TestClie
     assert any(ev["kind"] == "wiring_shifted" for ev in insp2["chronicle"])
 
     client.post(f"/api/v1/experiments/{rid}/stop", headers=H)
+
+
+def test_polities_civilization_api_inspect_and_social_interventions(client: TestClient) -> None:
+    """Verify Slice 3 presets, /inspect social telemetry & norms, abolish_norms, shuffle_symbols."""
+    presets = {p["id"]: p for p in data(client.get("/api/v1/presets"))}
+    assert "civilization_world_polities" in presets
+    assert "civilization_world_no_norms" in presets
+    assert "civilization_world_random_symbols" in presets
+
+    run = data(
+        client.post(
+            "/api/v1/experiments",
+            headers=H,
+            json={
+                "preset_id": "civilization_world_polities",
+                "profile_id": "local_endless",
+                "overrides": {
+                    "name": "創発的ポリティ・社会規範テスト",
+                    "runner": {"max_steps": 0, "checkpoint_interval": 25},
+                },
+                "ticks_per_second": 0,
+                "auto_start": True,
+                "start_paused": True,
+            },
+        )
+    )
+    rid = run["id"]
+    assert run["name"] == "創発的ポリティ・社会規範テスト"
+    assert run["profile_id"] == "local_endless"
+    wait_state(client, rid, "paused")
+
+    # Advance 40 ticks so polities cluster and norms diverge
+    data(client.post(f"/api/v1/experiments/{rid}/step", headers=H, json={"count": 40}))
+    end = time.time() + 10.0
+    while time.time() < end:
+        info = data(client.get(f"/api/v1/experiments/{rid}"))
+        if info["clock"]["value"] >= 40:
+            break
+        time.sleep(0.02)
+    info = data(client.get(f"/api/v1/experiments/{rid}"))
+    assert info["clock"]["value"] >= 40
+
+    insp = data(client.get(f"/api/v1/experiments/{rid}/inspect?x=20&y=20"))
+    assert max(insp["ledger_residuals"].values()) < 1e-8
+    social = insp["social"]
+    assert social["polities_enabled"] is True
+    assert social["norms_enabled"] is True
+    assert social["symbols_enabled"] is True
+    assert social["polity_count"] >= 1
+    assert set(social["mean_norms"].keys()) == {"sharing", "civic", "trust", "sanction"}
+    assert len(social["polities"]) >= 1
+    first_p = social["polities"][0]
+    assert first_p["member_count"] >= 5
+    assert first_p["emblem_hex"].startswith("#")
+    assert set(first_p["mean_norms"].keys()) == {"sharing", "civic", "trust", "sanction"}
+
+    ag = insp["civ_agent"]
+    assert isinstance(ag["polity_id"], int)
+    assert set(ag["norms"].keys()) == {"sharing", "civic", "trust", "sanction"}
+    if ag["polity_id"] >= 0:
+        assert isinstance(ag["emblem_hex"], str) and ag["emblem_hex"].startswith("#")
+
+    # Causal intervention 1: abolish_norms (disable social norms)
+    iv1 = data(
+        client.post(
+            f"/api/v1/experiments/{rid}/interventions",
+            headers={**H, "Idempotency-Key": str(uuid.uuid4())},
+            json={
+                "kind": "abolish_norms",
+                "payload": {"enabled": False},
+                "requested_clock": info["clock"]["value"],
+            },
+        )
+    )
+    assert iv1["status"] in ("accepted", "applied")
+    data(client.post(f"/api/v1/experiments/{rid}/step", headers=H, json={"count": 2}))
+    time.sleep(0.1)
+
+    insp2 = data(client.get(f"/api/v1/experiments/{rid}/inspect?x=20&y=20"))
+    assert insp2["social"]["norms_enabled"] is False
+    assert insp2["social"]["mean_norms"] == {
+        "sharing": 0.5,
+        "civic": 0.5,
+        "trust": 0.5,
+        "sanction": 0.5,
+    }
+    assert insp2["civ_agent"]["norms"] == {
+        "sharing": 0.5,
+        "civic": 0.5,
+        "trust": 0.5,
+        "sanction": 0.5,
+    }
+    assert any(ev["kind"] == "norms_abolished" for ev in insp2["chronicle"])
+
+    # Causal intervention 2: shuffle_symbols
+    iv2 = data(
+        client.post(
+            f"/api/v1/experiments/{rid}/interventions",
+            headers={**H, "Idempotency-Key": str(uuid.uuid4())},
+            json={
+                "kind": "shuffle_symbols",
+                "payload": {},
+                "requested_clock": insp2["tick"],
+            },
+        )
+    )
+    assert iv2["status"] in ("accepted", "applied")
+    data(client.post(f"/api/v1/experiments/{rid}/step", headers=H, json={"count": 2}))
+    time.sleep(0.1)
+
+    insp3 = data(client.get(f"/api/v1/experiments/{rid}/inspect?x=20&y=20"))
+    assert any(ev["kind"] == "symbols_shuffled" for ev in insp3["chronicle"])
+    assert max(insp3["ledger_residuals"].values()) < 1e-8
+
+    client.post(f"/api/v1/experiments/{rid}/stop", headers=H)

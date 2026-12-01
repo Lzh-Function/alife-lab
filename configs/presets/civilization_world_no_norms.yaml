@@ -1,0 +1,49 @@
+preset:
+  id: civilization_world_no_norms
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_no_norms.title
+  description_key: preset.civilization_world_no_norms.description
+  overrides:
+    experiment:
+      name: Civilization World — No Social Norms Control
+      dynamics:
+        social:
+          allow_polities: true
+          allow_norms: false
+          allow_symbols: true
+          norm_drift_rate: 0.04
+          symbol_drift_rate: 0.05
+          polity_cluster_threshold: 0.55
+          sanction_cost: 0.08
+          sharing_fraction: 0.12
+      observations:
+        metrics:
+          - population
+          - era
+          - mean_energy
+          - resource_ledger_residual
+          - climate_temp_index
+          - road_coverage
+          - active_structures
+          - active_ruins
+          - ruin_rediscoveries
+          - knowledge_diversity
+          - trade_count
+          - division_of_labor_index
+          - polity_count
+          - largest_polity_share
+          - cultural_polarization
+          - norm_generosity_mean
+          - norm_trust_mean
+          - norm_civic_mean
+          - norm_sanction_mean
+          - altruistic_transfers
+          - sanction_events
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Ablation control keeping cultural emblems and emergent polity clustering active while disabling
+    all four social norms (altruistic sharing, civic investment, out-group trust gating, and costly
+    peer sanctioning), isolating the causal effect of social norms on cooperation and survival.
+  negative_control: civilization_world_polities

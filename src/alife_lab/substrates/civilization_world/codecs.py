@@ -14,6 +14,7 @@ from alife_lab.substrates.civilization_world.ecology import (
     CivResourceLedger,
 )
 from alife_lab.substrates.civilization_world.model import RNG_NAMES, CivilizationWorldState
+from alife_lab.substrates.civilization_world.polities import Polity, hex_to_rgb
 from alife_lab.substrates.civilization_world.structures import ChronicleEvent, Ruin, Structure
 from alife_lab.substrates.cultural_world.memory import SkillRegistry, SkillSlot
 
@@ -65,6 +66,26 @@ def render_frame(state: CivilizationWorldState) -> tuple[dict[str, Any], bytes]:
     img[..., 1] = np.kron(cg.astype(np.float32), ones)
     img[..., 2] = np.kron(cb.astype(np.float32), ones)
 
+    a = state.agents
+    polity_rgb: dict[int, tuple[float, float, float]] = (
+        {p.polity_id: hex_to_rgb(p.emblem_hex) for p in state.polities} if state.polities else {}
+    )
+    if polity_rgb and a.n > 0:
+        # Subtle territorial emblem glow underneath ruins/structures/citizens
+        apx_p = np.floor(a.x / w * size).astype(np.int64) % size
+        apy_p = np.floor(a.y / h * size).astype(np.int64) % size
+        alpha_aura = np.float32(0.20)
+        for k in range(a.n):
+            pid = int(a.polity_id[k])
+            rgb = polity_rgb.get(pid)
+            if rgb is None:
+                continue
+            y0, y1 = max(0, int(apy_p[k]) - 3), min(size, int(apy_p[k]) + 4)
+            x0, x1 = max(0, int(apx_p[k]) - 3), min(size, int(apx_p[k]) + 4)
+            img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - alpha_aura) + (
+                np.asarray(rgb, dtype=np.float32) * alpha_aura
+            )
+
     # Draw Ancient Ruins (hollow lavender-stone 5x5 frames so buried history stands out)
     for ru in state.ruins:
         px = math.floor(ru.x / w * size) % size
@@ -90,12 +111,20 @@ def render_frame(state: CivilizationWorldState) -> tuple[dict[str, Any], bytes]:
             col = (0.98, 0.52, 0.18)  # forge orange workshop
         img[y0:y1, x0:x1] = col
 
-    # Draw Citizens (3x3 dots color-coded by cultural provenance)
-    a = state.agents
+    # Draw Citizens (3x3 dots color-coded by cultural provenance + optional 5x5 polity emblem rim)
     if a.n > 0:
         apx = np.floor(a.x / w * size).astype(np.int64) % size
         apy = np.floor(a.y / h * size).astype(np.int64) % size
         for k in range(a.n):
+            if polity_rgb:
+                pid = int(a.polity_id[k])
+                rgb = polity_rgb.get(pid)
+                if rgb is not None:
+                    ry0, ry1 = max(0, int(apy[k]) - 2), min(size, int(apy[k]) + 3)
+                    rx0, rx1 = max(0, int(apx[k]) - 2), min(size, int(apx[k]) + 3)
+                    img[ry0:ry1, rx0:rx1] = img[ry0:ry1, rx0:rx1] * 0.40 + (
+                        np.asarray(rgb, dtype=np.float32) * 0.60
+                    )
             slots = a.skills[k]
             if not slots:
                 col = (0.82, 0.85, 0.89)  # pale silver: naive citizen
@@ -165,6 +194,11 @@ def serialize_state(state: CivilizationWorldState) -> dict[str, Any]:
             "trade_volume": float(state.trade_volume),
             "exchange_override": state.exchange_override,
             "wiring_override": state.wiring_override,
+            "norms_override": state.norms_override,
+            "next_polity_id": int(state.next_polity_id),
+            "altruistic_transfers": int(state.altruistic_transfers),
+            "sanction_events": int(state.sanction_events),
+            "polities": [p.to_json() for p in state.polities],
             "world_width": float(state.world_width),
             "world_height": float(state.world_height),
             "food_cap": float(state.food_cap),
@@ -188,6 +222,7 @@ def deserialize_state(
     arrs = payload["arrays"]
     meta = payload["meta"]
     skills = [[SkillSlot.from_json(d) for d in slots] for slots in meta["agent_skills"]]
+    n_ag = int(arrs["ids"].shape[0])
     agents = CivAgents(
         ids=arrs["ids"].copy(),
         parent=arrs["parent"].copy(),
@@ -210,7 +245,18 @@ def deserialize_state(
         brain_v=(
             arrs["brain_v"].copy()
             if "brain_v" in arrs
-            else np.zeros((arrs["ids"].shape[0], arrs["b1"].shape[1]), dtype=np.float64)
+            else np.zeros((n_ag, arrs["b1"].shape[1]), dtype=np.float64)
+        ),
+        symbol_vec=(
+            arrs["symbol_vec"].copy()
+            if "symbol_vec" in arrs
+            else np.full((n_ag, 4), 0.5, dtype=np.float64)
+        ),
+        norms=(
+            arrs["norms"].copy() if "norms" in arrs else np.full((n_ag, 4), 0.5, dtype=np.float64)
+        ),
+        polity_id=(
+            arrs["polity_id"].copy() if "polity_id" in arrs else np.full(n_ag, -1, dtype=np.int64)
         ),
         skills=skills,
     )
@@ -266,6 +312,11 @@ def deserialize_state(
         trade_volume=float(meta.get("trade_volume", 0.0)),
         exchange_override=meta.get("exchange_override"),
         wiring_override=meta.get("wiring_override"),
+        norms_override=meta.get("norms_override"),
+        polities=[Polity.from_json(d) for d in meta.get("polities", [])],
+        next_polity_id=int(meta.get("next_polity_id", 1)),
+        altruistic_transfers=int(meta.get("altruistic_transfers", 0)),
+        sanction_events=int(meta.get("sanction_events", 0)),
         agent_role_uses=role_uses,
         world_width=float(meta.get("world_width", exp.world.width)),
         world_height=float(meta.get("world_height", exp.world.height)),

@@ -8,7 +8,8 @@ from typing import Any
 from alife_lab.core.spec import CivilizationWorldExperiment
 from alife_lab.substrates.civilization_world.agents import CivAgents, init_agents
 from alife_lab.substrates.civilization_world.ecology import CLIMATE_EPOCHS
-from alife_lab.substrates.civilization_world.model import CivilizationWorldState
+from alife_lab.substrates.civilization_world.model import CivilizationWorldState, norms_enabled
+from alife_lab.substrates.civilization_world.polities import cluster_polities
 from alife_lab.substrates.civilization_world.structures import (
     append_chronicle,
     return_mass_to_soil,
@@ -180,6 +181,72 @@ def apply_intervention(
         return {
             "shuffled": new_shuffled,
             "source": ctrl.effective_connectome_source(),
+        }
+
+    if kind == "abolish_norms":
+        cur_on = norms_enabled(state, exp)
+        new_on = bool(payload["enabled"]) if "enabled" in payload else (not cur_on)
+        state.norms_override = new_on
+        agents_reset = 0
+        if not new_on:
+            agents_reset = state.agents.n
+            if agents_reset > 0:
+                state.agents.norms[:] = 0.5
+            for p in state.polities:
+                p.mean_norms = (0.5, 0.5, 0.5, 0.5)
+        state.next_event_id = append_chronicle(
+            state.chronicle,
+            state.next_event_id,
+            state.tick,
+            state.era,
+            "norms_abolished",
+            {
+                "cleared_agents": int(agents_reset),
+                "norms_enabled": bool(new_on),
+                "intervention": True,
+            },
+        )
+        return {
+            "norms_enabled": bool(new_on),
+            "agents_reset": int(agents_reset),
+        }
+
+    if kind == "shuffle_symbols":
+        n_ag = state.agents.n
+        if n_ag > 1:
+            perm = state.rngs["transmit"].permutation(n_ag)
+            state.agents.symbol_vec = state.agents.symbol_vec[perm].copy()
+        if exp.dynamics.effective_social().allow_polities:
+            state.polities, state.next_polity_id, state.next_event_id = cluster_polities(
+                state.agents.x,
+                state.agents.y,
+                state.agents.symbol_vec,
+                state.agents.norms,
+                state.agents.polity_id,
+                state.polities,
+                state.next_polity_id,
+                exp,
+                state.tick,
+                state.era,
+                state.chronicle,
+                state.next_event_id,
+                log_events=True,
+            )
+        state.next_event_id = append_chronicle(
+            state.chronicle,
+            state.next_event_id,
+            state.tick,
+            state.era,
+            "symbols_shuffled",
+            {
+                "agents_shuffled": int(n_ag),
+                "polity_count": len(state.polities),
+                "intervention": True,
+            },
+        )
+        return {
+            "agents_shuffled": int(n_ag),
+            "polity_count": len(state.polities),
         }
 
     raise ValueError(f"unsupported civilization_world intervention {kind!r}")
