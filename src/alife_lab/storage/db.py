@@ -303,6 +303,29 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX research_trials_campaign ON research_trials(campaign_id);
         """,
     ),
+    (
+        7,
+        """
+        CREATE TABLE watcher_alerts (
+            id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL REFERENCES runs(id),
+            substrate TEXT NOT NULL,
+            tick INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            metric TEXT NOT NULL,
+            prev_value REAL,
+            value REAL,
+            detail_json TEXT NOT NULL DEFAULT '{}',
+            checkpoint_id TEXT,
+            suggested_template_id TEXT,
+            campaign_id TEXT,
+            acknowledged INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX watcher_alerts_run ON watcher_alerts(run_id, tick DESC);
+        """,
+    ),
 ]
 
 

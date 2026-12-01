@@ -181,6 +181,9 @@ class Controller:
         from alife_lab.service.research_agent import ResearchAgentService
 
         self.research_agent = ResearchAgentService(self)
+        from alife_lab.service.watcher import LongHorizonWatcher
+
+        self.watcher = LongHorizonWatcher(self)
         self._closed = False
         self._db_closed = False
         self._replay_pool: ProcessPoolExecutor | None = None
@@ -1911,6 +1914,8 @@ class Controller:
             self._set_state(run_id, RunState(message["state"]))
         elif kind == "metrics":
             job.steps_per_second = float(message.get("steps_per_second", 0.0))
+            if message.get("rows"):
+                self.watcher.observe_metrics(run_id, job.spec.experiment.substrate, message["rows"])
             self._broadcast(
                 run_id,
                 {
@@ -2020,6 +2025,9 @@ class Controller:
         )
         if message["reason"] == "periodic" and job.checkpoint_retention > 0:
             self._prune_periodic_checkpoints(job.run_id, job.checkpoint_retention)
+        self.watcher.on_checkpoint(
+            job.run_id, checkpoint_id, int(message["tick"]), str(message["reason"])
+        )
         self._write_artifact_index(job.run_id)
         payload = {
             "checkpoint_id": checkpoint_id,
@@ -2050,7 +2058,9 @@ class Controller:
                 "UNION SELECT parent_checkpoint_id AS cid FROM comparisons "
                 "WHERE parent_checkpoint_id IS NOT NULL "
                 "UNION SELECT parent_checkpoint_id AS cid FROM interventions "
-                "WHERE parent_checkpoint_id IS NOT NULL"
+                "WHERE parent_checkpoint_id IS NOT NULL "
+                "UNION SELECT checkpoint_id AS cid FROM watcher_alerts "
+                "WHERE checkpoint_id IS NOT NULL"
             )
         }
         for row in rows[keep:]:

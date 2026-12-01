@@ -560,6 +560,21 @@ export const api = {
     request<ResearchCampaignDetail>("POST", "/research-agent/campaigns", body),
   cancelResearchAgentCampaign: (campaignId: string) =>
     request<ResearchCampaignDetail>("POST", `/research-agent/campaigns/${encodeURIComponent(campaignId)}/cancel`, {}),
+  runAlerts: (runId: string) =>
+    request<WatcherAlert[]>("GET", `/experiments/${runId}/alerts`),
+  allAlerts: () => request<WatcherAlert[]>("GET", "/alerts"),
+  ackAlert: (runId: string, alertId: string) =>
+    request<WatcherAlert>("POST", `/experiments/${runId}/alerts/${encodeURIComponent(alertId)}/ack`, {}),
+  investigateAlert: (
+    runId: string,
+    alertId: string,
+    body?: { seeds?: number[]; horizon_ticks?: number },
+  ) =>
+    request<{ alert: WatcherAlert; campaign: ResearchCampaignDetail }>(
+      "POST",
+      `/experiments/${runId}/alerts/${encodeURIComponent(alertId)}/investigate`,
+      body ?? {},
+    ),
   backups: () => request<BackupList>("GET", "/backups"),
   createBackup: () => request<Record<string, unknown>>("POST", "/backups", {}),
   verifyBackup: (backupId: string) => request<Record<string, unknown>>("POST", `/backups/${encodeURIComponent(backupId)}/verify`, {}),
@@ -755,6 +770,31 @@ export interface CreateResearchCampaignRequest {
   max_walltime_seconds?: number;
   max_runs?: number;
   include_causal_intervention?: boolean;
+}
+
+export interface WatcherAlert {
+  id: string;
+  run_id: string;
+  substrate: string;
+  tick: number;
+  kind:
+    | "population_collapse"
+    | "era_transition"
+    | "ruin_rediscovery"
+    | "tech_leap"
+    | "polity_shift"
+    | "metric_anomaly"
+    | string;
+  severity: "info" | "warn" | "error" | string;
+  metric: string;
+  prev_value: number | null;
+  value: number | null;
+  detail: Record<string, unknown>;
+  checkpoint_id: string | null;
+  suggested_template_id: string | null;
+  campaign_id: string | null;
+  acknowledged: boolean;
+  created_at: number;
 }
 
 export interface BackupItem {

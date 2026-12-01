@@ -103,7 +103,7 @@ const FORBIDDEN_DOC_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = 
   {
     label: "Raw internal identifier",
     regex:
-      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants|shuffle_wiring|abolish_norms|shuffle_symbols|allow_polities|allow_norms|allow_symbols|symbol_vec|polity_id|emblem_hex|connectome_motif|connectome_shuffled|drosophila_mb|celegans_command|research_campaigns|research_trials|civ_norms_altruism|civ_symbols_polarization|civ_connectome_synchrony|civ_roads_corridors|civ_null_sanity_check)\b/,
+      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants|shuffle_wiring|abolish_norms|shuffle_symbols|allow_polities|allow_norms|allow_symbols|symbol_vec|polity_id|emblem_hex|connectome_motif|connectome_shuffled|drosophila_mb|celegans_command|research_campaigns|research_trials|civ_norms_altruism|civ_symbols_polarization|civ_connectome_synchrony|civ_roads_corridors|civ_null_sanity_check|watcher_alerts|population_collapse|era_transition|ruin_rediscovery|tech_leap|polity_shift|metric_anomaly|suggested_template_id)\b/,
   },
   { label: "Source filename", regex: /LeniaND\.py/ },
 ];

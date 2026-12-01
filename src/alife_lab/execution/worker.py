@@ -214,7 +214,7 @@ class _Worker:
         self.dirty_preview = False
 
     def checkpoint(self, reason: str) -> dict[str, Any] | None:
-        if self.last_checkpoint_tick == self.tick and reason not in ("manual",):
+        if self.last_checkpoint_tick == self.tick and reason not in ("manual", "milestone"):
             return None
         usage_mb = self.store.disk_usage_bytes(self.job.run_id) / 1e6
         if usage_mb >= self.limits.max_disk_mb:
@@ -335,7 +335,9 @@ class _Worker:
                 self.send_preview()
                 self.ack(command, "applied", result=result)
             elif kind == "checkpoint":
-                message = self.checkpoint("manual")
+                raw_reason = str(payload.get("reason") or "manual")
+                reason = raw_reason if raw_reason in ("manual", "milestone") else "manual"
+                message = self.checkpoint(reason)
                 self.ack(command, "applied", result=message["receipt"] if message else None)
             elif kind == "inspect":
                 # Read-only query; never changes state, metrics or checkpoints.

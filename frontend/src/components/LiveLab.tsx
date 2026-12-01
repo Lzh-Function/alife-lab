@@ -20,6 +20,7 @@ import { SpeciesChart } from "./SpeciesChart";
 import { ConnectomePanel } from "./ConnectomePanel";
 import { CulturalGraphPanel } from "./CulturalGraphPanel";
 import { CivilizationPanel } from "./CivilizationPanel";
+import { WatcherAlertsPanel } from "./WatcherAlertsPanel";
 
 const LIVE = new Set(["starting", "running", "pausing", "paused", "resuming"]);
 const MAX_ROWS = 600;
@@ -592,6 +593,7 @@ export function LiveLab({ runId, onOpenComparison }: { runId: string; onOpenComp
             onIntervene={onIntervene}
           />
         )}
+        <WatcherAlertsPanel runId={runId} tick={tick ?? summary.clock.value} live={live} />
         {trace && <BffDebugger trace={trace} onClose={() => setTrace(null)} />}
         {assay && <AssayResult result={assay} onClose={() => setAssay(null)} />}
       </section>

@@ -181,6 +181,11 @@ class ResearchCampaignRequest(_Req):
     include_causal_intervention: bool | None = None
 
 
+class InvestigateAlertRequest(_Req):
+    seeds: list[int] | None = None
+    horizon_ticks: int | None = None
+
+
 class RestoreRequest(_Req):
     checkpoint_id: str = "latest"
     start_paused: bool = True
@@ -1039,6 +1044,41 @@ def create_app(
     @app.post(f"{API}/research-agent/campaigns/{{campaign_id}}/cancel")
     async def research_agent_cancel_campaign(campaign_id: str) -> dict[str, Any]:
         return envelope(await ctl().research_agent.cancel_campaign(campaign_id))
+
+    # ------------------------------------------------------------- long-horizon watcher alerts
+
+    @app.get(f"{API}/alerts")
+    async def all_watcher_alerts(
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    ) -> dict[str, Any]:
+        return envelope(ctl().watcher.list_alerts(limit=limit))
+
+    @app.get(f"{API}/experiments/{{run_id}}/alerts")
+    async def run_watcher_alerts(
+        run_id: str,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    ) -> dict[str, Any]:
+        return envelope(ctl().watcher.list_alerts(run_id, limit=limit))
+
+    @app.post(f"{API}/experiments/{{run_id}}/alerts/{{alert_id}}/ack")
+    async def ack_watcher_alert(run_id: str, alert_id: str) -> dict[str, Any]:
+        return envelope(ctl().watcher.ack_alert(run_id, alert_id))
+
+    @app.post(f"{API}/experiments/{{run_id}}/alerts/{{alert_id}}/investigate", status_code=201)
+    async def investigate_watcher_alert(
+        run_id: str,
+        alert_id: str,
+        body: InvestigateAlertRequest | None = None,
+    ) -> dict[str, Any]:
+        req = body or InvestigateAlertRequest()
+        return envelope(
+            await ctl().watcher.investigate_alert(
+                run_id,
+                alert_id,
+                seeds=req.seeds,
+                horizon_ticks=req.horizon_ticks,
+            )
+        )
 
     @app.post(f"{API}/comparisons", status_code=201)
     async def create_comparison(body: ComparisonRequest) -> dict[str, Any]:
