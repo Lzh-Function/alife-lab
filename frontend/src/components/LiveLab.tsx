@@ -48,6 +48,7 @@ export function LiveLab({ runId, onOpenComparison }: { runId: string; onOpenComp
   const [tool, setTool] = useState<ToolState | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [inspectError, setInspectError] = useState<string | null>(null);
+  const [seekRequest, setSeekRequest] = useState<{ tick: number; nonce: number } | null>(null);
   const shownReplayTick = useRef<number | null>(null);
   const currentToolRef = useRef<ToolState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -536,8 +537,8 @@ export function LiveLab({ runId, onOpenComparison }: { runId: string; onOpenComp
             live={live}
             viewMode={viewMode}
             frameSource={replay ? "replay" : "live"}
-            maxPixels={viewMode === "terrain" || viewMode === "spacetime" || viewMode === "brain3d" || summary.substrate === "creature" || summary.substrate === "connectome" || summary.substrate === "fly_embodied" || summary.substrate === "fly_swarm" || summary.substrate === "fly_world" ? widePixels : viewPixels}
-            tool={viewMode === "2d" || viewMode === "glow" ? toolForView : null}
+            maxPixels={viewMode === "terrain" || viewMode === "spacetime" || viewMode === "brain3d" || viewMode === "diorama3d" || summary.substrate === "creature" || summary.substrate === "connectome" || summary.substrate === "fly_embodied" || summary.substrate === "fly_swarm" || summary.substrate === "fly_world" ? widePixels : viewPixels}
+            tool={viewMode === "2d" || viewMode === "glow" || viewMode === "diorama3d" ? toolForView : null}
             onIntervene={onIntervene}
             onInspect={onInspect}
             onDisplayFps={setUiFps}
@@ -572,6 +573,7 @@ export function LiveLab({ runId, onOpenComparison }: { runId: string; onOpenComp
           onActiveChange={onReplayActive}
           onFrame={onReplayFrame}
           onShownTick={(v) => (shownReplayTick.current = v)}
+          seekRequest={seekRequest}
         />
         {summary.substrate === "reaction_network" && <SpeciesChart rows={rows} experiment={summary.spec.experiment as Record<string, unknown>} />}
         {summary.substrate === "pd_nca" && (
@@ -591,9 +593,19 @@ export function LiveLab({ runId, onOpenComparison }: { runId: string; onOpenComp
             tick={tick ?? summary.clock.value}
             live={live}
             onIntervene={onIntervene}
+            onFocusWorld={(x, y) => canvas.current?.focusPoint?.(x, y)}
           />
         )}
-        <WatcherAlertsPanel runId={runId} tick={tick ?? summary.clock.value} live={live} />
+        <WatcherAlertsPanel
+          runId={runId}
+          tick={tick ?? summary.clock.value}
+          live={live}
+          onSeekBookmark={(targetTick) => setSeekRequest({ tick: targetTick, nonce: Date.now() })}
+          onPairedForkCheckpoint={async (checkpointId) => {
+            const cmp = await api.pairedFork(runId, checkpointId);
+            onOpenComparison(cmp.id);
+          }}
+        />
         {trace && <BffDebugger trace={trace} onClose={() => setTrace(null)} />}
         {assay && <AssayResult result={assay} onClose={() => setAssay(null)} />}
       </section>

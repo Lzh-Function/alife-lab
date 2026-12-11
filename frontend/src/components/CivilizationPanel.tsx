@@ -35,6 +35,7 @@ const EVENT_ICONS: Record<string, string> = {
   polity_dissolved: "🌫️",
   norms_abolished: "📜",
   symbols_shuffled: "🎨",
+  ruin_inscriptions_erased: "🪨",
 };
 
 const NORM_ITEMS: ReadonlyArray<{
@@ -91,9 +92,9 @@ function formatChronicleEvent(
     .replace("{structures}", String(d.structures ?? 0))
     .replace("{depth}", String(d.depth ?? 0))
     .replace("{efficiency}", String(d.efficiency ?? 0))
-    .replace("{kind}", structLabel(d.kind))
-    .replace("{sealed_skills}", String(d.sealed_skills ?? 0))
-    .replace("{origin_era}", String(d.origin_era ?? 1))
+    .replace("{kind}", structLabel(d.kind ?? d.original_kind))
+    .replace("{sealed_skills}", String(d.sealed_skills ?? d.skills ?? 0))
+    .replace("{origin_era}", String(d.origin_era ?? d.from_era ?? 1))
     .replace("{peak}", String(d.peak ?? d.peak_population ?? 0))
     .replace("{remaining}", String(d.remaining ?? d.remaining_population ?? 0))
     .replace("{state}", wiringStateLabel)
@@ -102,7 +103,7 @@ function formatChronicleEvent(
     .replace("{child}", String(d.child_polity_id ?? 0))
     .replace("{members}", String(d.members ?? 0))
     .replace("{ticks}", String(d.age_ticks ?? 0))
-    .replace("{count}", String(d.cleared_agents ?? d.agents_shuffled ?? 0))
+    .replace("{count}", String(d.cleared_agents ?? d.agents_shuffled ?? d.ruins_affected ?? d.erased_ruins ?? d.ruins ?? d.count ?? 0))
     .replace("{norms_state}", normsStateLabel);
 }
 
@@ -111,13 +112,19 @@ export function CivilizationPanel({
   tick,
   live,
   onIntervene,
+  onFocusWorld,
 }: {
   runId: string;
   tick: number;
   live: boolean;
   onIntervene: (kind: string, payload: Record<string, unknown>) => void;
+  onFocusWorld?: (x: number, y: number) => void;
 }) {
   const t = useT();
+  const tr = (key: string, fallback: string) => {
+    const v = t(key);
+    return v !== key ? v : fallback;
+  };
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [climateChoice, setClimateChoice] = useState<string>("ice_age");
 
@@ -538,11 +545,22 @@ export function CivilizationPanel({
                   <div
                     key={polity.polity_id}
                     data-testid={`civ-polity-card-${polity.polity_id}`}
+                    role={onFocusWorld ? "button" : undefined}
+                    tabIndex={onFocusWorld ? 0 : undefined}
+                    title={onFocusWorld ? tr("civ.camera.glide_hint", "クリックで3Dカメラを移動") : undefined}
+                    onClick={() => onFocusWorld?.(polity.centroid_x, polity.centroid_y)}
+                    onKeyDown={(e) => {
+                      if (onFocusWorld && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault();
+                        onFocusWorld(polity.centroid_x, polity.centroid_y);
+                      }
+                    }}
                     style={{
                       padding: "0.45rem 0.55rem",
                       borderRadius: "6px",
                       background: "rgba(15, 23, 42, 0.28)",
                       border: `1px solid ${polity.emblem_hex}66`,
+                      cursor: onFocusWorld ? "pointer" : "default",
                     }}
                   >
                     <div
@@ -699,6 +717,14 @@ export function CivilizationPanel({
           >
             💥 {t("civ.act.destroy_ruins")}
           </button>
+          <button
+            type="button"
+            data-testid="civ-btn-erase-ruin-inscriptions"
+            disabled={!live}
+            onClick={() => fireAndRefresh("erase_ruin_inscriptions", {})}
+          >
+            🪨 {tr("civ.act.erase_ruin_inscriptions", "遺跡の記録のみ消去")}
+          </button>
           {isConnectome && brain && (
             <button
               type="button"
@@ -732,6 +758,68 @@ export function CivilizationPanel({
         </div>
       </div>
 
+      {(data?.ruins?.length ?? 0) > 0 && (
+        <details style={{ marginBottom: "0.85rem" }} data-testid="civ-ruins-list">
+          <summary className="small" style={{ cursor: "pointer", fontWeight: 600 }}>
+            🏚️ {tr("civ.ruins.title", "古代遺跡と封印された技")} ({data!.ruins.length})
+          </summary>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+              gap: "0.4rem",
+              marginTop: "0.4rem",
+            }}
+          >
+            {data!.ruins.slice(0, 12).map((ru) => {
+              const kindKey = `civ.struct.${ru.original_kind}`;
+              const kindLabel = t(kindKey) !== kindKey ? t(kindKey) : ru.original_kind;
+              const skillsCount = ru.inscribed_skills?.length ?? 0;
+              return (
+                <div
+                  key={ru.ruin_id}
+                  data-testid={`civ-ruin-card-${ru.ruin_id}`}
+                  role={onFocusWorld ? "button" : undefined}
+                  tabIndex={onFocusWorld ? 0 : undefined}
+                  title={onFocusWorld ? tr("civ.camera.glide_hint", "クリックで3Dカメラを移動") : undefined}
+                  onClick={() => onFocusWorld?.(ru.x, ru.y)}
+                  onKeyDown={(e) => {
+                    if (onFocusWorld && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      onFocusWorld(ru.x, ru.y);
+                    }
+                  }}
+                  style={{
+                    padding: "0.4rem 0.55rem",
+                    borderRadius: "6px",
+                    background: "rgba(139, 92, 246, 0.08)",
+                    border: "1px solid rgba(167, 139, 250, 0.35)",
+                    cursor: onFocusWorld ? "pointer" : "default",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.35rem" }}>
+                    <strong className="small">
+                      {onFocusWorld ? "📍 " : ""}
+                      {kindLabel} #{ru.ruin_id}
+                    </strong>
+                    <span className="badge">{tr("civ.ruins.era_badge", "第{era}時代").replace("{era}", String(ru.era_built))}</span>
+                  </div>
+                  <div className="small mono muted" style={{ marginTop: "0.2rem" }}>
+                    {tr("civ.ruins.skills_count", "封印された技 {n} 件").replace("{n}", String(skillsCount))} ·{" "}
+                    {tr("civ.ruins.excavated_count", "発掘 {n} 回").replace("{n}", String(ru.excavations))} ·{" "}
+                    <span style={{ color: ru.excavations > 0 ? "#34d399" : "#c4b5fd" }}>
+                      {ru.excavations > 0
+                        ? tr("civ.ruins.status_rediscovered", "発掘あり")
+                        : tr("civ.ruins.status_sealed", "未発掘")}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
+
       <div>
         <h4 style={{ margin: "0 0 0.4rem 0" }}>{t("civ.chronicle.title")}</h4>
         {chronicle.length === 0 ? (
@@ -747,10 +835,44 @@ export function CivilizationPanel({
                 typeof ev.detail?.emblem_hex === "string" && /^#[0-9a-fA-F]{3,8}$/.test(ev.detail.emblem_hex)
                   ? ev.detail.emblem_hex
                   : null;
+              const evX =
+                typeof ev.detail?.x === "number"
+                  ? ev.detail.x
+                  : typeof ev.detail?.cx === "number"
+                    ? ev.detail.cx
+                    : null;
+              const evY =
+                typeof ev.detail?.y === "number"
+                  ? ev.detail.y
+                  : typeof ev.detail?.cy === "number"
+                    ? ev.detail.cy
+                    : null;
+              const hasCoord = onFocusWorld !== undefined && evX !== null && evY !== null;
               return (
                 <li
                   key={ev.event_id}
-                  style={{ display: "flex", gap: "0.5rem", alignItems: "baseline", padding: "0.2rem 0" }}
+                  role={hasCoord ? "button" : undefined}
+                  tabIndex={hasCoord ? 0 : undefined}
+                  title={hasCoord ? tr("civ.camera.glide_hint", "クリックで3Dカメラを移動") : undefined}
+                  onClick={hasCoord ? () => onFocusWorld!(evX!, evY!) : undefined}
+                  onKeyDown={
+                    hasCoord
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onFocusWorld!(evX!, evY!);
+                          }
+                        }
+                      : undefined
+                  }
+                  style={{
+                    display: "flex",
+                    gap: "0.5rem",
+                    alignItems: "baseline",
+                    padding: "0.2rem 0.25rem",
+                    borderRadius: "4px",
+                    cursor: hasCoord ? "pointer" : "default",
+                  }}
                 >
                   <span>{EVENT_ICONS[ev.kind] ?? "•"}</span>
                   <span className="mono muted" style={{ whiteSpace: "nowrap" }}>
@@ -770,7 +892,14 @@ export function CivilizationPanel({
                       }}
                     />
                   )}
-                  <span>{formatChronicleEvent(ev, t)}</span>
+                  <span>
+                    {formatChronicleEvent(ev, t)}
+                    {hasCoord && (
+                      <span className="muted" style={{ marginLeft: "0.35rem" }}>
+                        📍
+                      </span>
+                    )}
+                  </span>
                 </li>
               );
             })}

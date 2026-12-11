@@ -179,6 +179,9 @@ class ResearchCampaignRequest(_Req):
     max_walltime_seconds: float | None = None
     max_runs: int | None = None
     include_causal_intervention: bool | None = None
+    source_run_id: str | None = None
+    source_checkpoint_id: str | None = None
+    base_spec_override: dict[str, Any] | None = None
 
 
 class InvestigateAlertRequest(_Req):
@@ -1034,6 +1037,9 @@ def create_app(
                 max_walltime_seconds=body.max_walltime_seconds,
                 max_runs=body.max_runs,
                 include_causal_intervention=body.include_causal_intervention,
+                source_run_id=body.source_run_id,
+                source_checkpoint_id=body.source_checkpoint_id,
+                base_spec_override=body.base_spec_override,
             )
         )
 

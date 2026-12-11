@@ -81,7 +81,7 @@ def _trigger_live_era_transition(client: TestClient, rid: str, base_tick: int) -
             headers={**H, "Idempotency-Key": str(uuid.uuid4())},
             json={
                 "kind": "seed_migrants",
-                "payload": {"count": 4},
+                "payload": {"count": 4, "new_era": True},
                 "requested_clock": base_tick,
             },
         )

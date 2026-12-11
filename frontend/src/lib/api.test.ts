@@ -103,7 +103,7 @@ const FORBIDDEN_DOC_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = 
   {
     label: "Raw internal identifier",
     regex:
-      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|seed_migrants|shuffle_wiring|abolish_norms|shuffle_symbols|allow_polities|allow_norms|allow_symbols|symbol_vec|polity_id|emblem_hex|connectome_motif|connectome_shuffled|drosophila_mb|celegans_command|research_campaigns|research_trials|civ_norms_altruism|civ_symbols_polarization|civ_connectome_synchrony|civ_roads_corridors|civ_null_sanity_check|watcher_alerts|population_collapse|era_transition|ruin_rediscovery|tech_leap|polity_shift|metric_anomaly|suggested_template_id)\b/,
+      /\b(?:MODEL_GRADED|SYNAPSE_GAP_JUNCTION|PlacedArtifact|ExperimentSpec|ExecutionProfile|SweepSpec|erase_culture|forbid_exchange|poke_nose|destroy_objects|trigger_climate_shift|destroy_ruins|erase_ruin_inscriptions|seed_migrants|shuffle_wiring|abolish_norms|shuffle_symbols|allow_polities|allow_norms|allow_symbols|symbol_vec|polity_id|emblem_hex|connectome_motif|connectome_shuffled|drosophila_mb|celegans_command|research_campaigns|research_trials|civ_norms_altruism|civ_symbols_polarization|civ_connectome_synchrony|civ_roads_corridors|civ_ruins_renaissance|civ_neuro_polities_survival|cultural_division_of_labor|civ_null_sanity_check|autonomous_hypothesis|observation_horizon|v2_paired_conservation_gated|watcher_alerts|population_collapse|era_transition|ruin_rediscovery|tech_leap|polity_shift|metric_anomaly|suggested_template_id)\b/,
   },
   { label: "Source filename", regex: /LeniaND\.py/ },
 ];
@@ -153,6 +153,42 @@ describe("UI copy cleanliness", () => {
       violations.push(...collectForbiddenHits(`glossary.text`, entry.text));
     }
     expect(violations).toEqual([]);
+  });
+
+  it("contains zero stiff spec jargon or raw variable leaks in Japanese dictionary and guide content", () => {
+    const stiffJaRegex =
+      /intact フラグ|次数保存シャッフル|陰性対照|負対照|外部記憶オブジェクト|非同期に習得|非同期学習|条件アーム|因果介入アーム|帰無対照|偽陽性ガード|検証ホライズン|有界メモリ|保存則元帳|外発スコア|teacher_id|obs_fraction|bin_ms|noise_sd|skill_energy_cost|alignment_weight|sig1_alarm|f_poi|cc_abs|w_syn|bff_noheads|脊髄\s*VNC|脊髄（VNC）/;
+    const hits: string[] = [];
+    const check = (label: string, text: string) => {
+      const m = stiffJaRegex.exec(text);
+      if (m) hits.push(`${label} matched ${JSON.stringify(m[0])} in ${JSON.stringify(text)}`);
+    };
+    for (const [key, val] of Object.entries(DICTIONARIES.ja)) {
+      check(`ja.${key}`, val);
+    }
+    for (const [slug, g] of Object.entries(SUBSTRATE_GUIDE)) {
+      const fields: Array<[string, string | string[]]> = [
+        ["title", g.title],
+        ["oneLine", g.oneLine],
+        ["what", g.what],
+        ["watch", g.watch],
+        ["tryThis", g.tryThis],
+        ["controls", g.controls],
+        ["canSay", g.canSay],
+        ["cannotSay", g.cannotSay],
+      ];
+      for (const [fname, raw] of fields) {
+        const items = Array.isArray(raw) ? raw : [raw];
+        for (const item of items) check(`guide.${slug}.${fname}`, item);
+      }
+    }
+    for (const [k, v] of Object.entries(PARAM_HELP)) check(`param.${k}`, v);
+    for (const [k, v] of Object.entries(METRIC_HELP)) check(`metric.${k}`, v);
+    for (const entry of GLOSSARY) {
+      check(`glossary.term`, entry.term);
+      check(`glossary.text`, entry.text);
+    }
+    expect(hits).toEqual([]);
   });
 });
 

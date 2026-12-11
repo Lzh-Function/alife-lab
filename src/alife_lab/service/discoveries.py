@@ -248,19 +248,68 @@ class DiscoveryService:
         stats_block = report.get("stats") or {}
         tvc = stats_block.get("treatment_vs_control") or {}
         tvi = stats_block.get("treatment_vs_intervention") or {}
+        max_res = report.get("max_conservation_residual")
+        if max_res is None:
+            max_res = stats_block.get("conservation_max_residual")
+        paired_count = int(report.get("paired_count") or 0)
+        conservation_ok = bool(report.get("conservation_ok", True))
+        scoring_ver = str(report.get("scoring_rule_version") or "v2_paired_conservation_gated")
+        checks: list[dict[str, Any]] = [
+            {
+                "name": "paired_seed_count",
+                "passed": paired_count >= 3,
+                "detail": f"paired_count={paired_count} (min 3 for E2/E3)",
+            },
+            {
+                "name": "conservation_gate",
+                "passed": conservation_ok,
+                "detail": (
+                    f"max_conservation_residual={float(max_res):.3e}"
+                    if max_res is not None
+                    else "not applicable"
+                ),
+            },
+            {
+                "name": "primary_paired_effect",
+                "passed": bool(tvc.get("passed", False)),
+                "detail": (
+                    f"mean_diff={tvc.get('mean_difference')}, "
+                    f"cliffs_delta={tvc.get('cliffs_delta')}, "
+                    f"p={tvc.get('p_value')}"
+                ),
+            },
+        ]
+        if tvi:
+            checks.append(
+                {
+                    "name": "causal_intervention_effect",
+                    "passed": bool(tvi.get("passed", False)),
+                    "detail": (
+                        f"mean_diff={tvi.get('mean_difference')}, "
+                        f"cliffs_delta={tvi.get('cliffs_delta')}, "
+                        f"p={tvi.get('p_value')}"
+                    ),
+                }
+            )
         recorded: dict[str, Any] = {
             "primary_metric": hypothesis.get("primary_metric"),
             "mean_difference": tvc.get("mean_difference"),
             "cliffs_delta": tvc.get("cliffs_delta"),
             "p_value": (tvc.get("permutation") or {}).get("p_value"),
             "causal_cliffs_delta": tvi.get("cliffs_delta") if tvi else None,
-            "conservation_max_residual": stats_block.get("conservation_max_residual"),
+            "conservation_max_residual": max_res,
+            "paired_count": paired_count,
+            "conservation_ok": conservation_ok,
         }
         plan_body: dict[str, Any] = {
             "claim_kind": claim_kind,
             "campaign_id": campaign_id,
             "hypothesis": hypothesis,
             "budget": budget,
+            "seeds": [int(s) for s in (budget.get("seeds") or [])],
+            "checks": checks,
+            "max_evidence_level": "E3",
+            "scoring_rule_version": scoring_ver,
         }
         plan_hash = sha256_json(plan_body)
         plan = {**plan_body, "plan_hash": plan_hash}
@@ -378,7 +427,12 @@ class DiscoveryService:
     async def start_assay(self, did: str, author: str = "local_user") -> dict[str, Any]:
         from alife_lab.service.controller import Conflict, ControllerError
 
-        self._row(did)
+        row = self._row(did)
+        if row["claim_kind"] == "autonomous_hypothesis":
+            raise ControllerError(
+                "autonomous_hypothesis discoveries are evaluated directly by their research "
+                "campaign; launch a new Autonomous Research campaign to re-run verification"
+            )
         if did in self.tasks and not self.tasks[did].done():
             raise Conflict("an assay is already running for this discovery")
         plan_row = self.c.db.one(
@@ -389,6 +443,8 @@ class DiscoveryService:
         plan = json.loads(plan_row["plan_json"])
         if sha256_json({k: v for k, v in plan.items() if k != "plan_hash"}) != plan["plan_hash"]:
             raise ControllerError("assay plan hash mismatch")
+        if not isinstance(plan.get("checks"), list) or "seeds" not in plan:
+            raise ControllerError("assay plan does not define runnable checks")
         aid = plan_row["id"]
         if plan_row["state"] != "planned":  # re-run: a new assay row with the same plan
             aid = "asy_" + secrets.token_hex(8)

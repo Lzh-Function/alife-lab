@@ -67,33 +67,60 @@ export function DiscoveryList({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function CheckRow({ d, check, index }: { d: DiscoveryDetail; check: DiscoveryDetail["assays"][number]["plan"]["checks"][number]; index: number }) {
+function trFallback(t: (k: string) => string, key: string, fallback: string): string {
+  const v = t(key);
+  return v !== key ? v : fallback;
+}
+
+function CheckRow({ d, check, index }: { d: DiscoveryDetail; check: NonNullable<DiscoveryDetail["assays"][number]["plan"]["checks"]>[number]; index: number }) {
   const t = useT();
   const latest = d.assays[d.assays.length - 1];
+  const checkId = check.id ?? check.name ?? `check_${index}`;
+  const isAutonomous = d.claim_kind === "autonomous_hypothesis" || (check.id === undefined && check.name !== undefined);
+  if (isAutonomous) {
+    const passed = check.passed;
+    return (
+      <tr data-testid={`check-${checkId}`}>
+        <td>
+          {index + 1}. <strong>{check.name ?? checkId}</strong>
+        </td>
+        <td className="small muted">{trFallback(t, "discovery.campaign_checks", "自動検証チェック")}</td>
+        <td className="small">{check.detail ?? "—"}</td>
+        <td data-testid={`verdict-${checkId}`}>
+          {passed === undefined || passed === null
+            ? t("discovery.verdict.na")
+            : passed
+              ? "✓ " + t("discovery.verdict.pass")
+              : "✗ " + t("discovery.verdict.fail")}
+        </td>
+        <td />
+      </tr>
+    );
+  }
   const derivedFrom = (check as { from?: string }).from;
   const clipPlan = d.claim_kind === "clip_prompt_specific";
   const culturalPlan = d.claim_kind === "cumulative_culture";
   const checkPrefix = clipPlan ? "discovery.check_clip" : culturalPlan ? "discovery.check_cultural" : "discovery.check";
   const rulePrefix = clipPlan ? "discovery.rule_clip" : culturalPlan ? "discovery.rule_cultural" : "discovery.rule";
-  const res = latest?.result?.results[derivedFrom ?? check.id];
-  const verdict = latest?.result?.judgement.verdicts[check.id];
-  const world = check.spec ? (check.spec.experiment as { world: { width?: number; height?: number; size?: number } }).world : null;
+  const res = latest?.result?.results?.[derivedFrom ?? checkId];
+  const verdict = latest?.result?.judgement?.verdicts?.[checkId];
+  const world = check.spec ? (check.spec.experiment as { world?: { width?: number; height?: number; size?: number } } | undefined)?.world : null;
   const size = world ? (world.size ? `${world.size}×${world.size}` : `${world.width}×${world.height}`) : "";
   const open = async () => {
     const run = await api.create({ spec: check.spec, profile_id: CPU_PROFILE, ticks_per_second: 30, auto_start: true, start_paused: true });
     window.location.hash = `/lab/${run.id}`;
   };
   return (
-    <tr data-testid={`check-${check.id}`}>
+    <tr data-testid={`check-${checkId}`}>
       <td>
-        {index + 1}. <strong>{t(`${checkPrefix}.${check.id}`)}</strong>
+        {index + 1}. <strong>{trFallback(t, `${checkPrefix}.${checkId}`, checkId)}</strong>
         {world && (
           <div className="small muted">
             {size} · {check.steps} tick
           </div>
         )}
       </td>
-      <td className="small">{t(`${rulePrefix}.${check.id}`)}</td>
+      <td className="small">{trFallback(t, `${rulePrefix}.${checkId}`, check.purpose ?? "—")}</td>
       <td className="small mono">
         {res?.error
           ? res.error
@@ -105,7 +132,7 @@ function CheckRow({ d, check, index }: { d: DiscoveryDetail; check: DiscoveryDet
                 ? `${t("discovery.viable")} ${(res.viable_fraction! * 100).toFixed(0)}% · ${t("search.speed")} ${res.mean_speed.toFixed(4)}`
                 : "—"}
       </td>
-      <td data-testid={`verdict-${check.id}`}>
+      <td data-testid={`verdict-${checkId}`}>
         {verdict ? (verdict.passed === null ? t("discovery.verdict.na") : verdict.passed ? "✓ " + t("discovery.verdict.pass") : "✗ " + t("discovery.verdict.fail")) : "—"}
         {verdict && <div className="small muted">{verdict.reason}</div>}
       </td>
@@ -128,8 +155,17 @@ export function DiscoveryDetailView({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const d = q.data;
   if (!d) return <p className="muted">{q.error ? String(q.error) : "…"}</p>;
-  const latest = d.assays[d.assays.length - 1];
-  const plan = latest.plan;
+  const latest = d.assays.length > 0 ? d.assays[d.assays.length - 1] : undefined;
+  const plan = latest?.plan;
+  const planSeeds = Array.isArray(plan?.seeds) ? plan.seeds : [];
+  const planChecks = Array.isArray(plan?.checks) ? plan.checks : [];
+  const isAutonomous = d.claim_kind === "autonomous_hypothesis";
+  const campaignId =
+    plan?.campaign_id ??
+    (typeof (d.source as Record<string, unknown> | undefined)?.campaign_id === "string"
+      ? String((d.source as Record<string, unknown>).campaign_id)
+      : null);
+  const hasCandidateSpec = Boolean(d.candidate_spec && typeof (d.candidate_spec as { experiment?: unknown }).experiment === "object");
   const act = async (fn: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -163,19 +199,36 @@ export function DiscoveryDetailView({ id }: { id: string }) {
       </h2>
       <div className="panel">
         <h3>{t("discovery.claim_heading")}</h3>
-        <p data-testid="discovery-claim">{t(`discovery.claim_text.${d.claim_kind}`)}</p>
+        <p data-testid="discovery-claim">
+          {trFallback(
+            t,
+            `discovery.claim_text.${d.claim_kind}`,
+            trFallback(t, `discovery.claim.${d.claim_kind}`, d.claim_kind),
+          )}
+        </p>
         <dl className="stats small">
           <dt>{t("discovery.source")}</dt>
           <dd>
-            <a href={`#/lab/${d.source.run_id}`}>{d.source.run_id}</a> · {t("search.generation")} {d.source.generation} · #{d.source.candidate_index} ({d.source.algorithm})
-            {d.substrate === "search" && (
+            {isAutonomous && campaignId ? (
+              <a href={`#/research?campaign=${encodeURIComponent(campaignId)}`} data-testid="discovery-campaign-source-link">
+                {trFallback(t, "discovery.open_campaign", "自律研究キャンペーンを見る")} ({campaignId}) →
+              </a>
+            ) : (
               <>
-                {" "}· <a href={`#/lineage/${d.source.run_id}`}>🌳 {t("lineage.open")}</a>
+                <a href={`#/lab/${d.source.run_id}`}>{d.source.run_id}</a>
+                {d.source.generation !== undefined && ` · ${t("search.generation")} ${d.source.generation}`}
+                {d.source.candidate_index !== undefined && ` · #${d.source.candidate_index}`}
+                {d.source.algorithm && ` (${d.source.algorithm})`}
+                {d.substrate === "search" && (
+                  <>
+                    {" "}· <a href={`#/lineage/${d.source.run_id}`}>🌳 {t("lineage.open")}</a>
+                  </>
+                )}
               </>
             )}
           </dd>
-          {Object.keys(d.source.params ?? {}).length <= 8 &&
-            Object.entries(d.source.params ?? {}).map(([k, v]) => (
+          {Object.keys(d.source?.params ?? {}).length <= 8 &&
+            Object.entries(d.source?.params ?? {}).map(([k, v]) => (
               <div key={k} style={{ display: "contents" }}>
                 <dt className="mono">{paramLabel(k)}</dt>
                 <dd className="mono">{Number(v).toPrecision(4)}</dd>
@@ -184,26 +237,37 @@ export function DiscoveryDetailView({ id }: { id: string }) {
           {d.claim_kind === "cumulative_culture" ? (
             <>
               <dt>{t("metric.improvement_depth")}</dt>
-              <dd className="mono">{d.recorded.improvement_depth?.toFixed(2) ?? "—"}</dd>
+              <dd className="mono">{d.recorded?.improvement_depth?.toFixed(2) ?? "—"}</dd>
               <dt>{t("metric.skill_retention_after_death")}</dt>
-              <dd className="mono">{d.recorded.skill_retention_after_death?.toFixed(3) ?? "—"}</dd>
+              <dd className="mono">{d.recorded?.skill_retention_after_death?.toFixed(3) ?? "—"}</dd>
               <dt>{t("metric.tech_utility")}</dt>
-              <dd className="mono">{d.recorded.tech_utility?.toFixed(3) ?? "—"}</dd>
+              <dd className="mono">{d.recorded?.tech_utility?.toFixed(3) ?? "—"}</dd>
               <dt>{t("metric.active_artifacts")}</dt>
-              <dd className="mono">{d.recorded.active_artifacts?.toFixed(0) ?? "—"}</dd>
+              <dd className="mono">{d.recorded?.active_artifacts?.toFixed(0) ?? "—"}</dd>
             </>
+          ) : isAutonomous ? (
+            Object.entries(d.recorded ?? {}).map(([k, v]) => (
+              <div key={k} style={{ display: "contents" }}>
+                <dt>{trFallback(t, `metric.${k}`, k)}</dt>
+                <dd className="mono">{typeof v === "number" && Number.isFinite(v) ? v.toPrecision(4) : String(v ?? "—")}</dd>
+              </div>
+            ))
           ) : (
             <>
               <dt>{t("search.score")}</dt>
-              <dd className="mono">{d.recorded.score?.toFixed(4)}</dd>
+              <dd className="mono">{d.recorded?.score !== undefined ? d.recorded.score.toFixed(4) : "—"}</dd>
               <dt>{t("search.speed")}</dt>
-              <dd className="mono">{d.recorded.speed?.toFixed(4)}</dd>
+              <dd className="mono">{d.recorded?.speed !== undefined ? d.recorded.speed.toFixed(4) : "—"}</dd>
             </>
           )}
-          <dt>{t("discovery.spec_hash")}</dt>
-          <dd className="mono small">{d.candidate_spec_hash.slice(0, 16)}…</dd>
+          {d.candidate_spec_hash && (
+            <>
+              <dt>{t("discovery.spec_hash")}</dt>
+              <dd className="mono small">{d.candidate_spec_hash.slice(0, 16)}…</dd>
+            </>
+          )}
         </dl>
-        {Object.keys(d.source.params ?? {}).length > 8 && (
+        {Object.keys(d.source?.params ?? {}).length > 8 && (
           <details className="small">
             <summary>
               {t("discovery.params")} ({Object.keys(d.source.params).length})
@@ -218,53 +282,77 @@ export function DiscoveryDetailView({ id }: { id: string }) {
           </details>
         )}
         <div className="toolbar">
-          <button type="button" onClick={openCandidate}>
-            {t("search.open_as_run")}
-          </button>
+          {campaignId && (
+            <a
+              href={`#/research?campaign=${encodeURIComponent(campaignId)}`}
+              data-testid="discovery-open-campaign"
+              className="badge badge-quick"
+              style={{ textDecoration: "none", padding: "0.4rem 0.7rem" }}
+            >
+              🔬 {trFallback(t, "discovery.open_campaign", "自律研究キャンペーンを見る")} →
+            </a>
+          )}
+          {hasCandidateSpec && (
+            <button type="button" onClick={openCandidate}>
+              {t("search.open_as_run")}
+            </button>
+          )}
           <button type="button" onClick={exportRecord} data-testid="discovery-export">
             {t("discovery.export")}
           </button>
         </div>
       </div>
 
-      <div className="panel">
-        <h3>{t("discovery.plan_heading")}</h3>
-        <p className="small muted">
-          {t("discovery.plan_note")} <span className="mono">plan {plan.plan_hash.slice(0, 12)}</span> ·{" "}
-          {plan.seed_free_initial_state ? t("discovery.seed_free") : `${plan.seeds.length} seeds`} · {t("discovery.max_level")} {plan.max_evidence_level}
-        </p>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t("discovery.col.check")}</th>
-                <th>{t("discovery.col.rule")}</th>
-                <th>{t("discovery.col.result")}</th>
-                <th>{t("discovery.col.verdict")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {plan.checks.map((c, i) => (
-                <CheckRow key={c.id} d={d} check={c} index={i} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="toolbar">
-          <button type="button" className="primary" data-testid="btn-assay" disabled={d.running} onClick={() => act(() => api.startAssay(id))}>
-            {d.running ? t("discovery.running") : latest.state === "completed" ? t("discovery.rerun") : t("discovery.run")}
-          </button>
-          {d.status === "new" && (
-            <button type="button" data-testid="btn-triage" onClick={() => act(() => api.reviewDiscovery(id, { status: "triaged" }))}>
-              {t("discovery.triage")}
-            </button>
+      {plan && (
+        <div className="panel">
+          <h3>{t("discovery.plan_heading")}</h3>
+          <p className="small muted">
+            {t("discovery.plan_note")}{" "}
+            {plan.plan_hash && <span className="mono">plan {plan.plan_hash.slice(0, 12)}</span>}
+            {plan.seed_free_initial_state
+              ? ` · ${t("discovery.seed_free")}`
+              : planSeeds.length > 0
+                ? ` · ${planSeeds.length} seeds`
+                : ""}
+            {plan.max_evidence_level && ` · ${t("discovery.max_level")} ${plan.max_evidence_level}`}
+          </p>
+          {planChecks.length > 0 && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t("discovery.col.check")}</th>
+                    <th>{t("discovery.col.rule")}</th>
+                    <th>{t("discovery.col.result")}</th>
+                    <th>{t("discovery.col.verdict")}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {planChecks.map((c, i) => (
+                    <CheckRow key={c.id ?? c.name ?? String(i)} d={d} check={c} index={i} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
+          <div className="toolbar">
+            {!isAutonomous && (
+              <button type="button" className="primary" data-testid="btn-assay" disabled={d.running} onClick={() => act(() => api.startAssay(id))}>
+                {d.running ? t("discovery.running") : latest?.state === "completed" ? t("discovery.rerun") : t("discovery.run")}
+              </button>
+            )}
+            {d.status === "new" && (
+              <button type="button" data-testid="btn-triage" onClick={() => act(() => api.reviewDiscovery(id, { status: "triaged" }))}>
+                {t("discovery.triage")}
+              </button>
+            )}
+          </div>
+          <p className="small muted">
+            {t(d.claim_kind === "cumulative_culture" ? "discovery.levels_note_cultural" : "discovery.levels_note")}
+          </p>
         </div>
-        <p className="small muted">
-          {t(d.claim_kind === "cumulative_culture" ? "discovery.levels_note_cultural" : "discovery.levels_note")}
-        </p>
-      </div>
+      )}
 
       <div className="panel">
         <h3>{t("discovery.history")}</h3>

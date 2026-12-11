@@ -52,15 +52,18 @@ def wait_campaign(client: TestClient, cid: str, timeout: float = 45.0) -> dict[s
 
 
 def test_research_agent_templates_and_token_guard(client: TestClient) -> None:
-    """Templates endpoint returns all 5 templates; mutating POST requires X-ALife-Token."""
+    """Templates endpoint returns all 8 templates; mutating POST requires X-ALife-Token."""
     templates = data(client.get("/api/v1/research-agent/templates"))
-    assert len(templates) == 5
+    assert len(templates) == 8
     ids = {t["id"] for t in templates}
     assert ids == {
         "civ_norms_altruism",
         "civ_symbols_polarization",
         "civ_connectome_synchrony",
         "civ_roads_corridors",
+        "civ_ruins_renaissance",
+        "civ_neuro_polities_survival",
+        "cultural_division_of_labor",
         "civ_null_sanity_check",
     }
 
@@ -88,7 +91,7 @@ def test_research_agent_e3_and_null_campaigns_end_to_end(client: TestClient) -> 
         json={
             "template_id": "civ_symbols_polarization",
             "title": "文化紋章と二極化の自律検証",
-            "seeds": [101, 102],
+            "seeds": [101, 102, 103],
             "horizon_ticks": 60,
             "include_causal_intervention": True,
         },
@@ -123,7 +126,7 @@ def test_research_agent_e3_and_null_campaigns_end_to_end(client: TestClient) -> 
     assert c_e3["status"] == "completed"
     assert c_e3["verdict"] == "validated"
     assert c_e3["evidence_level"] == "E3"
-    assert len(c_e3["trials"]) == 6
+    assert len(c_e3["trials"]) == 9
     assert c_e3["report"]["stats"]["conservation_max_residual"] < 1e-8
     assert c_e3["report"]["stats"]["treatment_vs_control"]["cliffs_delta"] > 0.5
     assert c_e3["report"]["stats"]["treatment_vs_intervention"]["passed"] is True

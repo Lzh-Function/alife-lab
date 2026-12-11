@@ -158,6 +158,16 @@ export interface Inspection extends Omit<Partial<SearchInspection>, "region"> {
       ops: string[];
     }>;
   } | null;
+  ruins?: Array<{
+    ruin_id: number;
+    original_kind: string;
+    x: number;
+    y: number;
+    era_built: number;
+    age_ticks: number;
+    excavations: number;
+    inscribed_skills: number[];
+  }>;
   // protocell
   field?: { food: number; waste: number };
   protocell?: {
@@ -650,6 +660,37 @@ export function InspectorPanel({
               ) : (
                 <p className="muted small">{t("inspector.none")}</p>
               )}
+              {data.ruins && data.ruins.length > 0 && (() => {
+                const qx = data.query?.x ?? 0;
+                const qy = data.query?.y ?? 0;
+                const nearest = data.ruins.reduce((best, cur) => {
+                  const db = Math.hypot(best.x - qx, best.y - qy);
+                  const dc = Math.hypot(cur.x - qx, cur.y - qy);
+                  return dc < db ? cur : best;
+                }, data.ruins[0]);
+                const kindKey = `civ.struct.${nearest.original_kind}`;
+                const kindLabel = t(kindKey) !== kindKey ? t(kindKey) : nearest.original_kind;
+                const tr = (k: string, fb: string) => (t(k) !== k ? t(k) : fb);
+                return (
+                  <details open data-testid="inspector-civ-ruin" style={{ marginTop: "0.45rem" }}>
+                    <summary>🏚️ {tr("inspector.civ.nearest_ruin", "近くの古代遺跡")}</summary>
+                    <dl className="stats small mono">
+                      <dt>{kindLabel}</dt>
+                      <dd>
+                        #{nearest.ruin_id} · {tr("civ.ruins.era_badge", "第{era}時代").replace("{era}", String(nearest.era_built))}
+                      </dd>
+                      <dt>{tr("civ.ruins.skills_count", "封印された技 {n} 件").replace("{n}", String(nearest.inscribed_skills?.length ?? 0))}</dt>
+                      <dd>{nearest.inscribed_skills?.length ? nearest.inscribed_skills.map((s) => `#${s}`).join(", ") : "—"}</dd>
+                      <dt>{tr("civ.ruins.excavated_count", "発掘 {n} 回").replace("{n}", String(nearest.excavations))}</dt>
+                      <dd>
+                        {nearest.excavations > 0
+                          ? tr("civ.ruins.status_rediscovered", "発掘あり")
+                          : tr("civ.ruins.status_sealed", "未発掘")}
+                      </dd>
+                    </dl>
+                  </details>
+                );
+              })()}
             </div>
           )}
           {data.substrate === "cultural_world" && (

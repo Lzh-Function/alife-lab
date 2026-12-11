@@ -1,0 +1,39 @@
+preset:
+  id: civilization_world_connectome_worm_shuffled
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_connectome_worm_shuffled.title
+  description_key: preset.civilization_world_connectome_worm_shuffled.description
+  overrides:
+    experiment:
+      name: Civilization World — Shuffled C. elegans Control
+      dynamics:
+        controller:
+          kind: connectome_shuffled
+          connectome_source: celegans_command
+          hidden_units: 16
+      observations:
+        metrics:
+          - population
+          - era
+          - mean_energy
+          - resource_ledger_residual
+          - climate_temp_index
+          - road_coverage
+          - active_structures
+          - active_ruins
+          - ruin_rediscoveries
+          - knowledge_diversity
+          - trade_count
+          - division_of_labor_index
+          - brain_mean_activity
+          - brain_synchrony
+          - brain_plasticity_norm
+          - brain_wiring_intact
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Same-species Maslov-Sneppen degree-preserving shuffled control for the C. elegans 16-neuron
+    command circuit, preserving exact chemical and gap-junction edge counts, degrees, and weight
+    multisets while randomizing biological circuit topology.
+  negative_control: civilization_world_connectome_worm

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -22,6 +24,34 @@ def _preset(pid: str) -> ExperimentSpec:
     presets = load_presets(CONFIGS_DIR)
     assert pid in presets, f"missing preset {pid}"
     return presets[pid].spec
+
+
+def _assert_valid_civ_v1_frame(header: dict[str, Any], raw: bytes, expected_pop: int) -> None:
+    assert header["codec"] == "civ_v1"
+    w = int(header["width"])
+    h = int(header["height"])
+    layers = int(header["grid_layers"])
+    stride = int(header["agent_stride"])
+    n_ag = int(header["num_agents"])
+    assert layers == 5
+    assert stride == 9
+    assert n_ag == expected_pop
+    assert header["population"] == expected_pop
+    grid_len = layers * w * h
+    pad_len = (4 - (grid_len % 4)) % 4
+    agent_offset = grid_len + pad_len
+    assert agent_offset % 4 == 0
+    assert len(raw) == agent_offset + n_ag * stride * 4
+    assert isinstance(header["structures"], list)
+    assert isinstance(header["ruins"], list)
+    assert isinstance(header["polities"], list)
+    assert isinstance(header["fx"], list)
+    assert isinstance(header["recent_chronicle"], list)
+    if n_ag > 0:
+        ag = np.frombuffer(raw, dtype="<f4", offset=agent_offset).reshape((n_ag, stride))
+        assert np.all(np.isfinite(ag))
+        assert np.all((ag[:, 4] >= 0.0) & (ag[:, 4] <= 3.0))
+        assert np.all((ag[:, 8] >= 0.0) & (ag[:, 8] <= 1.0))
 
 
 @pytest.mark.parametrize(
@@ -50,9 +80,7 @@ def test_conservation_and_controls_all_presets(preset_id: str) -> None:
     assert m["population"] > 0
 
     header, raw = ad.render(state)
-    assert header["codec"] == "field_u8"
-    assert header["channels"] == 3
-    assert len(raw) == header["width"] * header["height"] * 3
+    _assert_valid_civ_v1_frame(header, raw, int(m["population"]))
 
     if preset_id == "civilization_world_no_roads":
         assert m["road_coverage"] == 0.0
@@ -395,9 +423,7 @@ def test_polities_presets_conservation_render_and_negative_controls(preset_id: s
     assert m["population"] > 0
 
     header, raw = ad.render(state)
-    assert header["codec"] == "field_u8"
-    assert header["channels"] == 3
-    assert len(raw) == header["width"] * header["height"] * 3
+    _assert_valid_civ_v1_frame(header, raw, int(m["population"]))
 
     if preset_id == "civilization_world_polities":
         assert m["polity_count"] >= 1.0
@@ -552,3 +578,43 @@ def test_slice1_and_slice2_presets_omit_social_for_stable_spec_hash() -> None:
         assert eff.allow_symbols is False
         dumped = spec.model_dump(mode="json")
         assert "social" not in dumped["experiment"]["dynamics"]
+
+
+def test_civ_v1_codec_alignment_fx_and_render_latency() -> None:
+    """Verify civ_v1 4-byte alignment, agent stride 9, fx emission, and sub-5ms render latency."""
+    spec = _preset("civilization_world_polities")
+    ad = get_adapter("civilization_world")
+    state = ad.initialize(spec)
+    seen_fx_kinds: set[str] = set()
+    for _ in range(120):
+        state = ad.step(state, spec)
+        for ev in state.last_fx:
+            seen_fx_kinds.add(str(ev["kind"]))
+
+    header, raw = ad.render(state)
+    _assert_valid_civ_v1_frame(header, raw, state.agents.n)
+    assert len(header["polities"]) >= 1
+    assert seen_fx_kinds & {"trade", "share", "sanction", "build", "birth"}
+
+    # Verify serialized checkpoint preserves identical render output
+    payload = ad.serialize_state(state)
+    restored = ad.deserialize_state(payload, spec)
+    h2, raw2 = ad.render(restored)
+    assert h2 == header
+    assert raw2 == raw
+
+    # Verify odd grid resolution still maintains 4-byte alignment for float32 agent buffer
+    odd_raw = spec.model_dump(mode="python")
+    odd_raw["experiment"]["world"]["resolution"] = 17
+    odd_spec = ExperimentSpec.model_validate(odd_raw)
+    odd_state = ad.initialize(odd_spec)
+    odd_hdr, odd_bytes = ad.render(odd_state)
+    assert odd_hdr["width"] == 17
+    _assert_valid_civ_v1_frame(odd_hdr, odd_bytes, odd_state.agents.n)
+
+    # Verify fast render_frame latency (< 5ms/frame average over 20 renders)
+    t0 = time.perf_counter()
+    for _ in range(20):
+        ad.render(state)
+    avg_ms = (time.perf_counter() - t0) * 1000.0 / 20.0
+    assert avg_ms < 5.0, f"civ_v1 render_frame too slow: {avg_ms:.2f}ms"

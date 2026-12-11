@@ -70,6 +70,30 @@ def apply_intervention(
         state.ruins.clear()
         return {"ruins_destroyed": removed}
 
+    if kind == "erase_ruin_inscriptions":
+        # Erase sealed knowledge tablets inside ruins while preserving 100% of ruin mass/locations.
+        ruins_affected = 0
+        skills_erased = 0
+        for ru in state.ruins:
+            if ru.inscribed_skills:
+                skills_erased += len(ru.inscribed_skills)
+                ru.inscribed_skills.clear()
+                ruins_affected += 1
+        state.next_event_id = append_chronicle(
+            state.chronicle,
+            state.next_event_id,
+            state.tick,
+            state.era,
+            "ruin_inscriptions_erased",
+            {
+                "count": ruins_affected,
+                "ruins_affected": ruins_affected,
+                "skills_erased": skills_erased,
+                "intervention": True,
+            },
+        )
+        return {"ruins_affected": ruins_affected, "skills_erased": skills_erased}
+
     if kind == "erase_culture":
         cleared = sum(len(sl) for sl in state.agents.skills)
         state.agents.skills = [[] for _ in range(state.agents.n)]
@@ -95,6 +119,8 @@ def apply_intervention(
         n_spawn = min(max(1, req), headroom)
         if n_spawn <= 0:
             return {"spawned": 0}
+        was_extinct = state.agents.n == 0
+        force_new_era = bool(payload.get("new_era", False))
         migrants = init_agents(
             exp,
             state.rngs["birth"],
@@ -107,16 +133,26 @@ def apply_intervention(
             CivAgents.concat([state.agents, migrants]) if state.agents.n > 0 else migrants
         )
         state.next_id += n_spawn
-        state.era += 1
-        state.next_event_id = append_chronicle(
-            state.chronicle,
-            state.next_event_id,
-            state.tick,
-            state.era,
-            "era_started",
-            {"population": state.agents.n, "migrants": n_spawn, "intervention": True},
-        )
-        return {"spawned": n_spawn, "era": state.era}
+        if was_extinct or force_new_era:
+            state.era += 1
+            state.next_event_id = append_chronicle(
+                state.chronicle,
+                state.next_event_id,
+                state.tick,
+                state.era,
+                "era_started",
+                {
+                    "population": state.agents.n,
+                    "migrants": n_spawn,
+                    "climate": state.current_climate,
+                    "intervention": True,
+                },
+            )
+        return {
+            "spawned": n_spawn,
+            "era": state.era,
+            "era_incremented": was_extinct or force_new_era,
+        }
 
     if kind == "add_resource":
         r = exp.world.resolution

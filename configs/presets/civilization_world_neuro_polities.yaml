@@ -1,0 +1,60 @@
+preset:
+  id: civilization_world_neuro_polities
+  scenario: civilization_world_default.yaml
+  title_key: preset.civilization_world_neuro_polities.title
+  description_key: preset.civilization_world_neuro_polities.description
+  overrides:
+    experiment:
+      name: Endless Civilization — Connectome Polities & Norms
+      world:
+        climate_mode: dynamic_epochs
+        epoch_period: 600
+      dynamics:
+        controller:
+          kind: connectome_motif
+          connectome_source: celegans_command
+          hidden_units: 16
+        social:
+          allow_polities: true
+          allow_norms: true
+          allow_symbols: true
+          norm_drift_rate: 0.04
+          symbol_drift_rate: 0.05
+          polity_cluster_threshold: 0.55
+          sanction_cost: 0.08
+          sharing_fraction: 0.12
+      observations:
+        metrics:
+          - population
+          - era
+          - mean_energy
+          - resource_ledger_residual
+          - climate_temp_index
+          - road_coverage
+          - active_structures
+          - active_ruins
+          - ruin_rediscoveries
+          - knowledge_diversity
+          - trade_count
+          - division_of_labor_index
+          - brain_mean_activity
+          - brain_synchrony
+          - brain_plasticity_norm
+          - brain_wiring_intact
+          - polity_count
+          - largest_polity_share
+          - cultural_polarization
+          - norm_generosity_mean
+          - norm_trust_mean
+          - norm_civic_mean
+          - norm_sanction_mean
+          - altruistic_transfers
+          - sanction_events
+      runner:
+        max_steps: 0
+        checkpoint_interval: 1000
+  expected_observation: >-
+    Unites the 16-neuron C. elegans command connectome (chemical + electrical gap junctions) with
+    emergent regional polities, cultural emblems, social norms, and shifting climate epochs under
+    exact mass conservation.
+  negative_control: civilization_world_connectome_worm_shuffled

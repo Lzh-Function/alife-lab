@@ -326,15 +326,18 @@ export interface DiscoverySummary {
 }
 
 export interface AssayCheck {
-  id: string;
+  id?: string;
+  name?: string;
   kind?: string;
-  purpose: string;
-  spec: Record<string, unknown>;
+  purpose?: string;
+  passed?: boolean;
+  detail?: string;
+  spec?: Record<string, unknown>;
   ctrl_spec?: Record<string, unknown>;
-  steps: number;
+  steps?: number;
   midpoint?: number;
   followup?: number;
-  rule: Record<string, unknown>;
+  rule?: Record<string, unknown>;
 }
 
 export interface CheckResult {
@@ -360,8 +363,20 @@ export interface DiscoveryDetail extends DiscoverySummary {
   assays: Array<{
     id: string;
     state: string;
-    plan: { plan_hash: string; claim_kind: string; seeds: number[]; seed_free_initial_state: boolean; checks: AssayCheck[]; status_rule: string; max_evidence_level: string };
-    result: { results: Record<string, CheckResult>; judgement: { status: string; evidence_level: string; verdicts: Record<string, { passed: boolean | null; reason: string }> } } | null;
+    plan: {
+      plan_hash?: string;
+      claim_kind: string;
+      campaign_id?: string;
+      scoring_rule_version?: string;
+      seeds?: number[];
+      seed_free_initial_state?: boolean;
+      checks?: AssayCheck[];
+      status_rule?: string;
+      max_evidence_level?: string;
+      hypothesis?: Record<string, unknown>;
+      budget?: Record<string, unknown>;
+    };
+    result: { results?: Record<string, CheckResult>; judgement?: { status: string; evidence_level: string; verdicts?: Record<string, { passed: boolean | null; reason: string }> } } | null;
     artifact_path: string | null;
     created_at: number;
     finished_at: number | null;
@@ -408,7 +423,17 @@ export const api = {
   presets: () => request<Preset[]>("GET", "/presets"),
   profiles: () => request<ProfileInfo[]>("GET", "/execution-profiles"),
   substrates: () =>
-    request<Array<{ slug: string; plugin_version: string; display_name_key: string; backends: string[]; backend_numeric_policies?: Record<string, string[]>; metrics: Array<{ id: string; display_name_key: string; unit: string }> }>>("GET", "/substrates"),
+    request<
+      Array<{
+        slug: string;
+        plugin_version: string;
+        display_name_key: string;
+        backends: string[];
+        backend_numeric_policies?: Record<string, string[]>;
+        metrics: Array<{ id: string; display_name_key: string; unit: string }>;
+        interventions?: Array<string | { kind?: string; id?: string; label_key?: string }>;
+      }>
+    >("GET", "/substrates"),
   computeTargets: () =>
     request<{ targets: Array<{ target_id: string; status: string; capabilities: { backends: string[] }; probe?: { gpu?: { status: string; devices?: Array<{ name: string; memory_total_mib: number }> } } }> }>("GET", "/compute-targets"),
   resources: () => request<Record<string, unknown>>("GET", "/system/resources"),
@@ -736,7 +761,35 @@ export interface ResearchComparisonStats {
   [key: string]: unknown;
 }
 
+export interface ResearchSeedPair {
+  seed: number;
+  treatment: number | null;
+  control: number | null;
+  intervention: number | null;
+  delta: number | null;
+  intervention_delta: number | null;
+}
+
+export interface ResearchReportLocale {
+  summary?: string;
+  observations: string[];
+  limitations: string[];
+  next_experiment: string;
+}
+
 export interface ResearchCampaignReport {
+  scoring_rule_version?: string;
+  paired_count?: number;
+  missing_treatment_seeds?: number[];
+  missing_control_seeds?: number[];
+  seed_pairs?: ResearchSeedPair[];
+  max_conservation_residual?: number | null;
+  conservation_ok?: boolean;
+  first_violation_tick?: number | null;
+  report_i18n?: {
+    ja?: ResearchReportLocale;
+    en?: ResearchReportLocale;
+  };
   observations: string[];
   hypothesis: Record<string, unknown>;
   limitations: string[];
@@ -770,6 +823,9 @@ export interface CreateResearchCampaignRequest {
   max_walltime_seconds?: number;
   max_runs?: number;
   include_causal_intervention?: boolean;
+  source_run_id?: string;
+  source_checkpoint_id?: string;
+  base_spec_override?: Record<string, unknown>;
 }
 
 export interface WatcherAlert {

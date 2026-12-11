@@ -457,6 +457,7 @@ CIVILIZATION_WORLD_MANIFEST = PluginManifest(
             "add_resource",
             "trigger_climate_shift",
             "destroy_ruins",
+            "erase_ruin_inscriptions",
             "erase_culture",
             "forbid_exchange",
             "seed_migrants",

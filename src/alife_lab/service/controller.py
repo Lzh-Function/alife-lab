@@ -407,17 +407,24 @@ class Controller:
             },
         }
 
-    def list_runs(self, state: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def list_runs(
+        self, state: str | None = None, limit: int = 200, *, include_internal: bool = False
+    ) -> list[dict[str, Any]]:
         sql = (
             "SELECT r.id, r.state, r.tick, r.created_at, r.effective_mode, r.intervened, "
             "r.profile_id, COALESCE(r.label, e.name) AS name, e.substrate, e.spec_hash, "
             "r.parent_run_id FROM runs r "
             "JOIN experiments e ON e.id = r.experiment_id"
         )
+        clauses: list[str] = []
         params: list[Any] = []
+        if not include_internal:
+            clauses.append("COALESCE(r.label, '') NOT LIKE 'research_campaign:%'")
         if state:
-            sql += " WHERE r.state = ?"
+            clauses.append("r.state = ?")
             params.append(state)
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY r.created_at DESC LIMIT ?"
         params.append(max(1, min(limit, 1000)))
         return [dict(r) for r in self.db.all(sql, params)]

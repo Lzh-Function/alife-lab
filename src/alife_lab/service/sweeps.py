@@ -92,6 +92,10 @@ class SweepService:
         experiment = dict(base["experiment"])
         if body.overrides:
             experiment = deep_merge(experiment, body.overrides)
+        if body.observation_horizon is not None:
+            runner_cfg = dict(experiment.get("runner") or {})
+            runner_cfg["max_steps"] = int(body.observation_horizon)
+            experiment["runner"] = runner_cfg
         experiment["name"] = body.name
         members: list[dict[str, Any]] = []
         conditions = body.conditions()
@@ -130,6 +134,12 @@ class SweepService:
             raise ControllerError(f"unknown metric {metric!r} for substrate {substrate!r}")
         for m in members:
             exp = m["spec"].experiment
+            if exp.runner.max_steps <= 0:
+                raise ControllerError(
+                    "endless presets (max_steps=0) require a positive finite observation_horizon "
+                    "to run a bounded sweep",
+                    "invalid_spec",
+                )
             if metric not in exp.observations.metrics and metric not in ALWAYS_COMPUTED.get(
                 substrate, set()
             ):

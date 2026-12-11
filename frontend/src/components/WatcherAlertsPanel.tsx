@@ -13,6 +13,9 @@ const KIND_ICONS: Record<string, string> = {
   tech_leap: "⚡",
   polity_shift: "🛡️",
   metric_anomaly: "⚠️",
+  entropy_jump: "🧬",
+  division_of_labor: "🤝",
+  signal_emergence: "📡",
 };
 
 function severityStyle(severity: string): { background: string; color: string } {
@@ -49,16 +52,26 @@ export function WatcherAlertsPanel({
   runId,
   tick,
   live,
+  onSeekBookmark,
+  onPairedForkCheckpoint,
 }: {
   runId: string;
   tick: number;
   live: boolean;
+  onSeekBookmark?: (tick: number) => void;
+  onPairedForkCheckpoint?: (checkpointId: string) => Promise<void> | void;
 }) {
   const t = useT();
   const qc = useQueryClient();
   const [busyAck, setBusyAck] = useState<string | null>(null);
   const [busyInvestigate, setBusyInvestigate] = useState<string | null>(null);
+  const [busyFork, setBusyFork] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const tr = (key: string, fallback: string) => {
+    const v = t(key);
+    return v !== key ? v : fallback;
+  };
 
   const alertsQ = useQuery({
     queryKey: ["run-alerts", runId],
@@ -93,6 +106,19 @@ export function WatcherAlertsPanel({
       setActionError(e instanceof ApiError ? `${e.code}: ${e.message}` : String(e));
     } finally {
       setBusyInvestigate(null);
+    }
+  };
+
+  const onForkFromBookmark = async (alertId: string, checkpointId: string) => {
+    if (!onPairedForkCheckpoint) return;
+    setBusyFork(alertId);
+    setActionError(null);
+    try {
+      await onPairedForkCheckpoint(checkpointId);
+    } catch (e) {
+      setActionError(e instanceof ApiError ? `${e.code}: ${e.message}` : String(e));
+    } finally {
+      setBusyFork(null);
     }
   };
 
@@ -198,21 +224,50 @@ export function WatcherAlertsPanel({
                       {localizedSeverity(alert.severity, t)}
                     </span>
                     <span className="mono muted small">t={alert.tick}</span>
-                    {alert.checkpoint_id && (
-                      <span
-                        className="badge badge-quick"
-                        data-testid={`watcher-bookmark-${alert.id}`}
-                        title={alert.checkpoint_id}
-                      >
-                        📌 {t("watcher.bookmark_saved")}
-                      </span>
-                    )}
+                    {alert.checkpoint_id &&
+                      (onSeekBookmark ? (
+                        <button
+                          type="button"
+                          className="small"
+                          data-testid={`watcher-bookmark-${alert.id}`}
+                          title={tr("watcher.act.seek_bookmark", "この時点にタイムライン移動")}
+                          onClick={() => {
+                            const ckptTick =
+                              typeof alert.detail?.checkpoint_tick === "number"
+                                ? alert.detail.checkpoint_tick
+                                : alert.tick;
+                            onSeekBookmark(ckptTick);
+                          }}
+                          style={{ padding: "0.12rem 0.45rem", fontSize: "0.74rem" }}
+                        >
+                          📌 {t("watcher.bookmark_saved")}
+                        </button>
+                      ) : (
+                        <span
+                          className="badge badge-quick"
+                          data-testid={`watcher-bookmark-${alert.id}`}
+                          title={alert.checkpoint_id}
+                        >
+                          📌 {t("watcher.bookmark_saved")}
+                        </span>
+                      ))}
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                    {alert.checkpoint_id && onPairedForkCheckpoint && (
+                      <button
+                        type="button"
+                        className="small ghost"
+                        data-testid={`watcher-fork-${alert.id}`}
+                        disabled={busyFork === alert.id}
+                        onClick={() => void onForkFromBookmark(alert.id, alert.checkpoint_id!)}
+                      >
+                        ⑂ {tr("watcher.act.fork_bookmark", "ここからペア分岐比較")}
+                      </button>
+                    )}
                     {alert.campaign_id ? (
                       <a
-                        href="#/research"
+                        href={`#/research?campaign=${encodeURIComponent(alert.campaign_id)}`}
                         data-testid={`watcher-campaign-link-${alert.id}`}
                         className="badge badge-quick"
                         style={{ textDecoration: "none" }}

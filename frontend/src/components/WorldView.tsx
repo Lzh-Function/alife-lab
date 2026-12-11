@@ -7,6 +7,8 @@ import { WorldCanvas, type WorldCanvasHandle } from "./WorldCanvas";
 import { SoupCanvas, type SoupCanvasHandle } from "./SoupCanvas";
 import { FieldCanvas, type FieldCanvasHandle } from "./FieldCanvas";
 import { ConnectomeView, type ConnectomeViewHandle } from "./ConnectomeView";
+import { Civilization2DView, type Civilization2DViewHandle } from "./Civilization2DView";
+import type { Civilization3DViewHandle } from "./Civilization3DView";
 import type { Scene3DHandle } from "./Scene3D";
 import type { Field3DHandle } from "./Field3D";
 import type { Brain3DHandle } from "./Brain3D";
@@ -14,19 +16,21 @@ import type { EmbodiedFlyViewHandle } from "./EmbodiedFlyView";
 import type { FlySwarmViewHandle } from "./FlySwarmView";
 import type { FlyWorldViewHandle } from "./FlyWorldView";
 
-// three.js is loaded only when an embodied creature, 3D field, or 3D brain view is shown.
+// three.js is loaded only when an embodied creature, 3D field, 3D diorama, or 3D brain view is shown.
 const Scene3D = lazy(() => import("./Scene3D").then((m) => ({ default: m.Scene3D })));
 const Field3D = lazy(() => import("./Field3D").then((m) => ({ default: m.Field3D })));
 const Brain3D = lazy(() => import("./Brain3D").then((m) => ({ default: m.Brain3D })));
 const EmbodiedFlyView = lazy(() => import("./EmbodiedFlyView").then((m) => ({ default: m.EmbodiedFlyView })));
 const FlySwarmView = lazy(() => import("./FlySwarmView").then((m) => ({ default: m.FlySwarmView })));
 const FlyWorldView = lazy(() => import("./FlyWorldView").then((m) => ({ default: m.FlyWorldView })));
+const Civilization3DView = lazy(() => import("./Civilization3DView").then((m) => ({ default: m.Civilization3DView })));
 
-/** Presentation views. "2d" is the measurement view (and the only one taking pointer tools). */
-export type ViewMode = "2d" | "terrain" | "spacetime" | "glow" | "brain3d";
+/** Presentation views. "2d" is the measurement view (and the only one taking pointer tools, except diorama3d which supports raycast clicks). */
+export type ViewMode = "2d" | "terrain" | "spacetime" | "glow" | "brain3d" | "diorama3d";
 export const VIEW3D_SUBSTRATES = new Set(["lenia", "flow_lenia", "lenia_mc", "gray_scott", "physarum", "nca", "pd_nca"]);
 export const GLOW_SUBSTRATES = new Set(["boids", "particle_life"]);
 export function viewModesFor(substrate: string): ViewMode[] {
+  if (substrate === "civilization_world") return ["diorama3d", "2d"];
   if (substrate === "connectome") return ["2d", "brain3d"];
   if (VIEW3D_SUBSTRATES.has(substrate)) return ["2d", "terrain", "spacetime"];
   if (GLOW_SUBSTRATES.has(substrate)) return ["2d", "glow"];
@@ -35,6 +39,7 @@ export function viewModesFor(substrate: string): ViewMode[] {
 
 export interface WorldViewHandle {
   draw: (frame: Frame) => void;
+  focusPoint?: (x: number, y: number) => void;
 }
 
 interface Props {
@@ -73,9 +78,12 @@ export const WorldView = memo(forwardRef<WorldViewHandle, Props>(function WorldV
   const embodiedFly = useRef<EmbodiedFlyViewHandle | null>(null);
   const flySwarm = useRef<FlySwarmViewHandle | null>(null);
   const flyWorld = useRef<FlyWorldViewHandle | null>(null);
+  const civ3d = useRef<Civilization3DViewHandle | null>(null);
+  const civ2d = useRef<Civilization2DViewHandle | null>(null);
   const lastFrame = useRef<Frame | null>(null);
   const use3d = (viewMode === "terrain" || viewMode === "spacetime") && VIEW3D_SUBSTRATES.has(substrate);
   const useBrain3d = substrate === "connectome" && viewMode === "brain3d";
+  const useCiv3d = substrate === "civilization_world" && viewMode === "diorama3d";
   // A newly mounted renderer (after a view switch) shows the last frame at once, even if paused.
   const attachField3d = useCallback((h: Field3DHandle | null) => {
     field3d.current = h;
@@ -109,10 +117,25 @@ export const WorldView = memo(forwardRef<WorldViewHandle, Props>(function WorldV
     flyWorld.current = h;
     if (h && lastFrame.current) h.draw(lastFrame.current);
   }, []);
+  const attachCiv3d = useCallback((h: Civilization3DViewHandle | null) => {
+    civ3d.current = h;
+    if (h && lastFrame.current) h.draw(lastFrame.current);
+  }, []);
+  const attachCiv2d = useCallback((h: Civilization2DViewHandle | null) => {
+    civ2d.current = h;
+    if (h && lastFrame.current) h.draw(lastFrame.current);
+  }, []);
   useImperativeHandle(ref, () => ({
+    focusPoint: (x: number, y: number) => {
+      civ3d.current?.focusPoint(x, y);
+    },
     draw: (frame: Frame) => {
       lastFrame.current = frame;
-      return substrate === "fly_world"
+      return useCiv3d
+        ? civ3d.current?.draw(frame)
+        : substrate === "civilization_world"
+        ? civ2d.current?.draw(frame)
+        : substrate === "fly_world"
         ? flyWorld.current?.draw(frame)
         : substrate === "fly_swarm"
         ? flySwarm.current?.draw(frame)
@@ -134,7 +157,7 @@ export const WorldView = memo(forwardRef<WorldViewHandle, Props>(function WorldV
             ? particles.current?.draw(frame)
             : grid.current?.draw(frame);
     },
-  }), [substrate, use3d, useBrain3d]);
+  }), [substrate, use3d, useBrain3d, useCiv3d]);
   const inspecting = tool !== null && tool.mode === "inspect";
   const active = tool !== null && tool.mode !== "off" && !inspecting;
 
@@ -160,6 +183,36 @@ export const WorldView = memo(forwardRef<WorldViewHandle, Props>(function WorldV
     [tool, onIntervene, onInspect, substrate],
   );
 
+  if (useCiv3d) {
+    return (
+      <Suspense fallback={<div className="field3d muted">3D…</div>}>
+        <Civilization3DView
+          ref={attachCiv3d}
+          worldWidth={world.width}
+          worldHeight={world.height}
+          toolRadius={active || inspecting ? tool!.radius : null}
+          onPoint={onPoint}
+          onDisplayFps={onDisplayFps}
+          width={maxPixels ?? 960}
+          testId={testId}
+        />
+      </Suspense>
+    );
+  }
+  if (substrate === "civilization_world") {
+    return (
+      <Civilization2DView
+        ref={attachCiv2d}
+        worldWidth={world.width}
+        worldHeight={world.height}
+        toolRadius={active || inspecting ? tool!.radius : null}
+        onPoint={onPoint}
+        onDisplayFps={onDisplayFps}
+        maxPixels={maxPixels}
+        testId={testId}
+      />
+    );
+  }
   if (substrate === "fly_world") {
     return (
       <Suspense fallback={<div className="field3d muted">3D…</div>}>

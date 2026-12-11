@@ -1,8 +1,7 @@
-"""2D topographic/road/architecture renderer and exact deterministic checkpoint codec."""
+"""Structured binary ``civ_v1`` frame codec and exact deterministic checkpoint codec."""
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
@@ -20,135 +19,129 @@ from alife_lab.substrates.cultural_world.memory import SkillRegistry, SkillSlot
 
 SERIALIZE_VERSION = 1
 RENDER_SCALE = 8
+CIV_V1_GRID_LAYERS = 5
+CIV_V1_AGENT_STRIDE = 9
 
 
 def render_frame(state: CivilizationWorldState) -> tuple[dict[str, Any], bytes]:
-    """Render terrain elevation, climate tint, glowing roads, structures, ruins, and citizens."""
-    s = RENDER_SCALE
+    """Encode ``civilization_world`` state into the compact GPU-ready ``civ_v1`` binary frame.
+
+    Binary layout (4-byte aligned, little-endian):
+      1. ``5 * r * r`` ``uint8`` bytes: flattened ``(r, r)`` planes for
+         ``[elevation, food, material_a, material_b, road]`` normalized to ``[0..255]``.
+      2. ``(4 - (5 * r * r) % 4) % 4`` zero padding bytes.
+      3. ``num_agents * 9 * 4`` ``<f4`` bytes (shape ``(num_agents, 9)``):
+         ``[x, y, heading, energy_norm, role_code, polity_r, polity_g, polity_b, carry_norm]``.
+    """
     r = int(state.eco.food.shape[0])
-    w, h = float(state.world_width), float(state.world_height)
-    epoch = state.current_climate
-
-    size = r * s
-    elev = state.eco.elevation
-    food_n = np.clip(state.eco.food / max(1e-6, state.food_cap), 0.0, 1.0)
-    mata_n = np.clip(state.eco.material_a / max(1e-6, state.mat_a_cap), 0.0, 1.0)
-    matb_n = np.clip(state.eco.material_b / max(1e-6, state.mat_b_cap), 0.0, 1.0)
-    road_n = np.clip(state.eco.road, 0.0, 1.0)
-
-    # Base topographic + biome palette
-    cr = 0.08 + 0.20 * elev + 0.28 * mata_n
-    cg = 0.11 + 0.12 * (1.0 - elev) + 0.44 * food_n
-    cb = 0.10 + 0.14 * elev + 0.38 * matb_n
-
-    # Subtle climate atmosphere tint
-    if epoch == "ice_age":
-        cr = cr * 0.78 + 0.06
-        cg = cg * 0.88 + 0.08
-        cb = np.clip(cb * 1.15 + 0.16, 0.0, 1.0)
-    elif epoch == "drought":
-        cr = np.clip(cr * 1.18 + 0.10, 0.0, 1.0)
-        cg = cg * 0.82 + 0.04
-        cb = cb * 0.72
-    elif epoch == "mineral_surge":
-        cr = np.clip(cr + 0.07 * elev, 0.0, 1.0)
-        cb = np.clip(cb + 0.09 * elev, 0.0, 1.0)
-
-    # Golden-ochre emergent road network etched onto the terrain
-    road_glow = np.power(road_n, 0.7) * 0.65
-    cr = np.clip(cr * (1.0 - road_glow) + 0.94 * road_glow, 0.0, 1.0)
-    cg = np.clip(cg * (1.0 - road_glow) + 0.78 * road_glow, 0.0, 1.0)
-    cb = np.clip(cb * (1.0 - road_glow) + 0.36 * road_glow, 0.0, 1.0)
-
-    img = np.zeros((size, size, 3), dtype=np.float32)
-    ones = np.ones((s, s), dtype=np.float32)
-    img[..., 0] = np.kron(cr.astype(np.float32), ones)
-    img[..., 1] = np.kron(cg.astype(np.float32), ones)
-    img[..., 2] = np.kron(cb.astype(np.float32), ones)
-
     a = state.agents
+    n = int(a.n)
+
+    g_elev = np.rint(np.clip(state.eco.elevation, 0.0, 1.0) * 255.0).astype(np.uint8)
+    g_food = np.rint(np.clip(state.eco.food / max(1e-6, state.food_cap), 0.0, 1.0) * 255.0).astype(
+        np.uint8
+    )
+    g_mata = np.rint(
+        np.clip(state.eco.material_a / max(1e-6, state.mat_a_cap), 0.0, 1.0) * 255.0
+    ).astype(np.uint8)
+    g_matb = np.rint(
+        np.clip(state.eco.material_b / max(1e-6, state.mat_b_cap), 0.0, 1.0) * 255.0
+    ).astype(np.uint8)
+    g_road = np.rint(np.clip(state.eco.road, 0.0, 1.0) * 255.0).astype(np.uint8)
+
+    grid_bytes = np.stack((g_elev, g_food, g_mata, g_matb, g_road), axis=0).tobytes()
+    pad_len = (4 - (len(grid_bytes) % 4)) % 4
+    pad_bytes = b"\x00" * pad_len
+
     polity_rgb: dict[int, tuple[float, float, float]] = (
         {p.polity_id: hex_to_rgb(p.emblem_hex) for p in state.polities} if state.polities else {}
     )
-    if polity_rgb and a.n > 0:
-        # Subtle territorial emblem glow underneath ruins/structures/citizens
-        apx_p = np.floor(a.x / w * size).astype(np.int64) % size
-        apy_p = np.floor(a.y / h * size).astype(np.int64) % size
-        alpha_aura = np.float32(0.20)
-        for k in range(a.n):
-            pid = int(a.polity_id[k])
-            rgb = polity_rgb.get(pid)
-            if rgb is None:
-                continue
-            y0, y1 = max(0, int(apy_p[k]) - 3), min(size, int(apy_p[k]) + 4)
-            x0, x1 = max(0, int(apx_p[k]) - 3), min(size, int(apx_p[k]) + 4)
-            img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - alpha_aura) + (
-                np.asarray(rgb, dtype=np.float32) * alpha_aura
-            )
 
-    # Draw Ancient Ruins (hollow lavender-stone 5x5 frames so buried history stands out)
-    for ru in state.ruins:
-        px = math.floor(ru.x / w * size) % size
-        py = math.floor(ru.y / h * size) % size
-        y0, y1 = max(0, py - 2), min(size, py + 3)
-        x0, x1 = max(0, px - 2), min(size, px + 3)
-        col = (0.76, 0.62, 0.96) if ru.inscribed_skills else (0.58, 0.56, 0.64)
-        img[y0:y1, x0:x1] = col
-        if y1 - y0 >= 3 and x1 - x0 >= 3:
-            img[y0 + 1 : y1 - 1, x0 + 1 : x1 - 1] = (0.14, 0.12, 0.22)
-
-    # Draw Active Structures (5x5 architectural blocks)
-    for st in state.structures:
-        px = math.floor(st.x / w * size) % size
-        py = math.floor(st.y / h * size) % size
-        y0, y1 = max(0, py - 2), min(size, py + 3)
-        x0, x1 = max(0, px - 2), min(size, px + 3)
-        if st.kind == "library":
-            col = (0.18, 0.96, 0.98)  # luminous cyan library/monument
-        elif st.kind == "granary":
-            col = (0.98, 0.86, 0.22)  # warm harvest gold granary
-        else:
-            col = (0.98, 0.52, 0.18)  # forge orange workshop
-        img[y0:y1, x0:x1] = col
-
-    # Draw Citizens (3x3 dots color-coded by cultural provenance + optional 5x5 polity emblem rim)
-    if a.n > 0:
-        apx = np.floor(a.x / w * size).astype(np.int64) % size
-        apy = np.floor(a.y / h * size).astype(np.int64) % size
-        for k in range(a.n):
-            if polity_rgb:
-                pid = int(a.polity_id[k])
-                rgb = polity_rgb.get(pid)
-                if rgb is not None:
-                    ry0, ry1 = max(0, int(apy[k]) - 2), min(size, int(apy[k]) + 3)
-                    rx0, rx1 = max(0, int(apx[k]) - 2), min(size, int(apx[k]) + 3)
-                    img[ry0:ry1, rx0:rx1] = img[ry0:ry1, rx0:rx1] * 0.40 + (
-                        np.asarray(rgb, dtype=np.float32) * 0.60
-                    )
+    agents_buf = np.empty((n, CIV_V1_AGENT_STRIDE), dtype="<f4")
+    if n > 0:
+        agents_buf[:, 0] = a.x
+        agents_buf[:, 1] = a.y
+        agents_buf[:, 2] = a.heading
+        agents_buf[:, 3] = np.clip(a.energy / 12.0, 0.0, 1.5)
+        roles = np.zeros(n, dtype="<f4")
+        pr = np.full(n, -1.0, dtype="<f4")
+        pg = np.full(n, -1.0, dtype="<f4")
+        pb = np.full(n, -1.0, dtype="<f4")
+        for k in range(n):
             slots = a.skills[k]
-            if not slots:
-                col = (0.82, 0.85, 0.89)  # pale silver: naive citizen
-            elif any(sl.mode == "excavate" for sl in slots):
-                col = (0.20, 0.98, 0.55)  # bright emerald: ancient ruin scholar!
-            elif any(sl.teacher_id >= 0 for sl in slots):
-                col = (0.96, 0.36, 0.88)  # magenta: social/library learner
-            else:
-                col = (1.00, 0.74, 0.16)  # amber: inventor
-            y0, y1 = max(0, int(apy[k]) - 1), min(size, int(apy[k]) + 2)
-            x0, x1 = max(0, int(apx[k]) - 1), min(size, int(apx[k]) + 2)
-            img[y0:y1, x0:x1] = col
+            if slots:
+                if any(sl.mode == "excavate" for sl in slots):
+                    roles[k] = 3.0
+                elif any(sl.teacher_id >= 0 for sl in slots):
+                    roles[k] = 2.0
+                else:
+                    roles[k] = 1.0
+            if polity_rgb:
+                rgb = polity_rgb.get(int(a.polity_id[k]))
+                if rgb is not None:
+                    pr[k] = rgb[0]
+                    pg[k] = rgb[1]
+                    pb[k] = rgb[2]
+        agents_buf[:, 4] = roles
+        agents_buf[:, 5] = pr
+        agents_buf[:, 6] = pg
+        agents_buf[:, 7] = pb
+        agents_buf[:, 8] = np.clip((a.inv_a + a.inv_b) / 2.0, 0.0, 1.0)
 
-    data = np.rint(np.clip(img, 0.0, 1.0) * 255.0).astype(np.uint8).tobytes()
+    data = grid_bytes + pad_bytes + agents_buf.tobytes()
+
     header: dict[str, Any] = {
-        "codec": "field_u8",
-        "width": size,
-        "height": size,
-        "channels": 3,
-        "scale": (
-            "terrain + golden roads; structures: cyan=library, gold=granary, orange=workshop; "
-            "violet frame=ancient ruin; citizens: silver=naive, amber=inventor, "
-            "magenta=learner, emerald=ruin scholar"
-        ),
+        "codec": "civ_v1",
+        "width": r,
+        "height": r,
+        "world_width": float(state.world_width),
+        "world_height": float(state.world_height),
+        "tick": int(state.tick),
+        "era": int(state.era),
+        "climate": str(state.current_climate),
+        "population": n,
+        "road_coverage": float(np.mean(state.eco.road > 0.12)),
+        "grid_layers": CIV_V1_GRID_LAYERS,
+        "num_agents": n,
+        "agent_stride": CIV_V1_AGENT_STRIDE,
+        "structures": [
+            {
+                "id": int(st.struct_id),
+                "kind": str(st.kind),
+                "x": round(float(st.x), 2),
+                "y": round(float(st.y), 2),
+                "era": int(st.era_built),
+                "uses": int(st.uses),
+                "skills": len(st.inscribed_skills),
+                "food": round(float(st.food_store), 2),
+            }
+            for st in state.structures[:64]
+        ],
+        "ruins": [
+            {
+                "id": int(ru.ruin_id),
+                "kind": str(ru.original_kind),
+                "x": round(float(ru.x), 2),
+                "y": round(float(ru.y), 2),
+                "era": int(ru.era_built),
+                "skills": len(ru.inscribed_skills),
+                "excavations": int(ru.excavations),
+                "age_frac": round(float(ru.age_ticks / max(1, ru.max_lifetime)), 3),
+            }
+            for ru in state.ruins[:64]
+        ],
+        "polities": [
+            {
+                "id": int(p.polity_id),
+                "members": int(p.member_count),
+                "cx": round(float(p.centroid_x), 2),
+                "cy": round(float(p.centroid_y), 2),
+                "hex": str(p.emblem_hex),
+            }
+            for p in state.polities[:12]
+        ],
+        "fx": [dict(ev) for ev in state.last_fx[:48]],
+        "recent_chronicle": [ev.to_json() for ev in state.chronicle[-4:]],
     }
     return header, data
 
@@ -211,6 +204,7 @@ def serialize_state(state: CivilizationWorldState) -> dict[str, Any]:
             "structures": [st.to_json() for st in state.structures],
             "ruins": [ru.to_json() for ru in state.ruins],
             "chronicle": [ev.to_json() for ev in state.chronicle],
+            "last_fx": [dict(ev) for ev in state.last_fx[:48]],
             "rngs": {name: state.rngs[name].bit_generator.state for name in RNG_NAMES},
         },
     }
@@ -323,4 +317,5 @@ def deserialize_state(
         food_cap=float(meta.get("food_cap", exp.dynamics.ecology.food_capacity)),
         mat_a_cap=float(meta.get("mat_a_cap", exp.dynamics.ecology.material_a_capacity)),
         mat_b_cap=float(meta.get("mat_b_cap", exp.dynamics.ecology.material_b_capacity)),
+        last_fx=[dict(ev) for ev in meta.get("last_fx", [])],
     )

@@ -9,12 +9,13 @@ const KEY = "alife.viewMode.";
 
 export function useViewMode(substrate: string): [ViewMode, (m: ViewMode) => void] {
   const modes = viewModesFor(substrate);
+  const fallback: ViewMode = modes[0] ?? "2d";
   const read = (): ViewMode => {
     try {
       const v = window.localStorage.getItem(KEY + substrate) as ViewMode | null;
-      return v && modes.includes(v) ? v : "2d";
+      return v && modes.includes(v) ? v : fallback;
     } catch {
-      return "2d";
+      return fallback;
     }
   };
   const [mode, setMode] = useState<ViewMode>(read);
@@ -85,7 +86,7 @@ export function ViewModeBar({ substrate, mode, setMode, fullscreenTarget }: { su
       <button type="button" onClick={fullscreen} data-testid="view-fullscreen">
         ⛶ {t("view.fullscreen")}
       </button>
-      {mode !== "2d" && <span className="small muted">{t("view.presentation_note")}</span>}
+      {mode !== "2d" && mode !== "diorama3d" && <span className="small muted">{t("view.presentation_note")}</span>}
     </div>
   );
 }

@@ -16,7 +16,7 @@ import numpy as np
 import numpy.typing as npt
 
 from alife_lab.connectome.celegans import make_synthetic_celegans_302_pack
-from alife_lab.connectome.lif import make_shuffled_csr, make_synthetic_mb_pack
+from alife_lab.connectome.lif import make_synthetic_mb_pack
 from alife_lab.connectome.schema import (
     SYNAPSE_CHEMICAL,
     SYNAPSE_GAP_JUNCTION,
@@ -147,8 +147,57 @@ def _normalize_spectral(mat: F64, target_radius: float = 0.85) -> F64:
     return (mat * (target_radius / mx)).astype(np.float64) if mx > 1e-8 else mat.copy()
 
 
+def _shuffle_directed_chem(chem_edges: EdgeTable, seed: int) -> EdgeTable:
+    """Strict simple-graph Maslov-Sneppen directed double-edge swap shuffle.
+
+    Preserves exact total edge count, exact per-node out-degree and in-degree, exact per-source
+    sign/weight multiset (Dale's law), and enforces zero self-loops and zero parallel duplicates.
+    """
+    edges: list[tuple[int, int, int, int]] = []
+    edge_set: set[tuple[int, int]] = set()
+    for u, v, c, s in zip(
+        chem_edges.pre, chem_edges.post, chem_edges.count, chem_edges.sign, strict=True
+    ):
+        ui, vi = int(u), int(v)
+        if ui == vi or (ui, vi) in edge_set:
+            continue
+        edge_set.add((ui, vi))
+        edges.append((ui, vi, int(c), int(s)))
+
+    m = len(edges)
+    if m < 2:
+        return chem_edges
+
+    rng = np.random.default_rng(np.random.SeedSequence([int(seed), 0xC4E301]))
+    # Maslov-Sneppen directed swaps: (u1->v1, u2->v2) => (u1->v2, u2->v1)
+    # Each swap keeps u1's outgoing (count, sign) and u2's outgoing (count, sign) on their
+    # original presynaptic neurons while preserving every node's in-degree and out-degree.
+    for _ in range(m * 24):
+        ia, ib = rng.choice(m, size=2, replace=False)
+        u1, v1, c1, s1 = edges[int(ia)]
+        u2, v2, c2, s2 = edges[int(ib)]
+        if u1 in (u2, v2) or v1 == v2 or u2 == v1:
+            continue
+        if (u1, v2) in edge_set or (u2, v1) in edge_set:
+            continue
+        edge_set.remove((u1, v1))
+        edge_set.remove((u2, v2))
+        edge_set.add((u1, v2))
+        edge_set.add((u2, v1))
+        edges[int(ia)] = (u1, v2, c1, s1)
+        edges[int(ib)] = (u2, v1, c2, s2)
+
+    return EdgeTable(
+        pre=np.asarray([e[0] for e in edges], dtype=np.int32),
+        post=np.asarray([e[1] for e in edges], dtype=np.int32),
+        count=np.asarray([e[2] for e in edges], dtype=np.int32),
+        sign=np.asarray([e[3] for e in edges], dtype=np.int8),
+        kind=np.full(m, SYNAPSE_CHEMICAL, dtype=np.uint8),
+    )
+
+
 def _shuffle_symmetric_gap(g_gap: F64, seed: int) -> F64:
-    """Degree-preserving edge-swap shuffle for symmetric gap-junction conductances."""
+    """Strict simple-graph Maslov-Sneppen shuffle for symmetric gap-junction conductances."""
     n = g_gap.shape[0]
     edges: list[tuple[int, int, float]] = []
     for i in range(n):
@@ -160,8 +209,10 @@ def _shuffle_symmetric_gap(g_gap: F64, seed: int) -> F64:
         return g_gap.copy()
     rng = np.random.default_rng(np.random.SeedSequence([int(seed), 0x6A9104]))
     adj = g_gap.copy()
-    # Maslov-Sneppen symmetric double-edge swaps preserving node degrees and weight multiset.
-    for _ in range(len(edges) * 8):
+    np.fill_diagonal(adj, 0.0)
+    # Maslov-Sneppen symmetric double-edge swaps preserving exact degrees, weight multiset,
+    # symmetry, and enforcing zero self-loops and zero duplicate edges.
+    for _ in range(len(edges) * 24):
         ia, ib = rng.choice(len(edges), size=2, replace=False)
         u, v, wa = edges[int(ia)]
         x, y, wb = edges[int(ib)]
@@ -169,7 +220,7 @@ def _shuffle_symmetric_gap(g_gap: F64, seed: int) -> F64:
             continue
         if rng.random() < 0.5:
             x, y = y, x
-        if adj[u, y] > 0.0 or adj[x, v] > 0.0:
+        if u == y or x == v or adj[u, y] > 0.0 or adj[x, v] > 0.0:
             continue
         adj[u, v] = adj[v, u] = 0.0
         adj[x, y] = adj[y, x] = 0.0
@@ -354,11 +405,12 @@ def build_connectome_motif(
     else:
         raise ValueError(f"unknown connectome_source {source!r}")
 
-    csr = chem_edges.to_csr(MOTIF_SIZE)
     if shuffled:
-        csr = make_shuffled_csr(csr, int(seed))
+        chem_eff = _shuffle_directed_chem(chem_edges, int(seed))
+        csr = chem_eff.to_csr(MOTIF_SIZE)
         g_gap_eff = _shuffle_symmetric_gap(g_gap, int(seed))
     else:
+        csr = chem_edges.to_csr(MOTIF_SIZE)
         g_gap_eff = g_gap.copy()
 
     w_raw = _csr_to_dense(csr)

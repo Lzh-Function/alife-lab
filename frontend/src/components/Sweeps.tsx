@@ -68,6 +68,7 @@ function SweepForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [metric, setMetric] = useState("polarization");
   const [at, setAt] = useState("final");
   const [maxSteps, setMaxSteps] = useState(600);
+  const [observationHorizon, setObservationHorizon] = useState(200);
   const [design, setDesign] = useState<"exploratory" | "confirmatory">("exploratory");
   const [hypothesis, setHypothesis] = useState("");
   const [profile, setProfile] = useState("cpu_dev");
@@ -77,6 +78,7 @@ function SweepForm({ onCreated }: { onCreated: (id: string) => void }) {
 
   const presetObj = presets.data?.find((p) => p.id === preset);
   const substrate = presetObj?.substrate ?? "conway";
+  const isEndlessPreset = Number(presetObj?.spec.experiment.runner?.max_steps) === 0;
   const factorFields = FORM_FIELDS[(substrate as SubstrateId) in FORM_FIELDS ? (substrate as SubstrateId) : "conway"].filter(
     (f) => /^(dynamics|world|initialization)\./.test(f.path) && f.kind !== "select",
   );
@@ -92,13 +94,16 @@ function SweepForm({ onCreated }: { onCreated: (id: string) => void }) {
     const vals = parseValues(values);
     const labs = labels.split(",").map((s) => s.trim()).filter(Boolean);
     const observed = metrics.map((m) => m.id);
+    const effectiveHorizon = Math.max(10, Math.round(observationHorizon) || 200);
+    const runnerSteps = isEndlessPreset ? effectiveHorizon : maxSteps;
     return {
       schema_version: 1,
       sweep: {
         name,
         base_preset: preset,
+        ...(isEndlessPreset ? { observation_horizon: effectiveHorizon } : {}),
         overrides: {
-          runner: { max_steps: maxSteps, checkpoint_interval: maxSteps },
+          runner: { max_steps: runnerSteps, checkpoint_interval: runnerSteps },
           observations: { metrics: substrate === "conway" ? ["alive_cell_count", "centroid_displacement"] : observed },
         },
         seeds: Array.from({ length: Math.max(0, seedCount) }, (_, i) => seedStart + i),
@@ -110,7 +115,7 @@ function SweepForm({ onCreated }: { onCreated: (id: string) => void }) {
         profile_id: profile,
       },
     };
-  }, [name, preset, maxSteps, substrate, metrics, seedStart, seedCount, values, labels, factorPath, reference, metric, at, design, hypothesis, profile]);
+  }, [name, preset, isEndlessPreset, observationHorizon, maxSteps, substrate, metrics, seedStart, seedCount, values, labels, factorPath, reference, metric, at, design, hypothesis, profile]);
 
   useEffect(() => {
     const h = window.setTimeout(() => {
@@ -204,10 +209,32 @@ function SweepForm({ onCreated }: { onCreated: (id: string) => void }) {
           {t("sweep.at")}
           <input value={at} onChange={(e) => setAt(e.target.value)} placeholder="final" />
         </label>
-        <label>
-          {t("form.max_steps")}
-          <input data-testid="sweep-max-steps" type="number" min={1} value={maxSteps} onChange={(e) => setMaxSteps(Number(e.target.value))} />
-        </label>
+        {isEndlessPreset ? (
+          <label>
+            {t("sweep.observation_horizon") !== "sweep.observation_horizon"
+              ? t("sweep.observation_horizon")
+              : "観察する長さ（ステップ数）"}
+            <input
+              data-testid="sweep-observation-horizon"
+              type="number"
+              min={10}
+              max={100000}
+              step={20}
+              value={observationHorizon}
+              onChange={(e) => setObservationHorizon(Number(e.target.value))}
+            />
+            <span className="muted small">
+              {t("sweep.endless_horizon_note") !== "sweep.endless_horizon_note"
+                ? t("sweep.endless_horizon_note")
+                : "終わりなく続く世界では、比較に使うステップ数を指定します。"}
+            </span>
+          </label>
+        ) : (
+          <label>
+            {t("form.max_steps")}
+            <input data-testid="sweep-max-steps" type="number" min={1} value={maxSteps} onChange={(e) => setMaxSteps(Number(e.target.value))} />
+          </label>
+        )}
         <label>
           {t("sweep.design")}
           <select data-testid="sweep-design" value={design} onChange={(e) => setDesign(e.target.value as "exploratory" | "confirmatory")}>

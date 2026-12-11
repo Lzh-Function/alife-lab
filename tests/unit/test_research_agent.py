@@ -42,7 +42,7 @@ async def _wait_terminal(ctl: Controller, cid: str, timeout: float = 45.0) -> di
 
 
 def test_builtin_templates_reference_valid_presets_metrics_and_interventions() -> None:
-    """All 5 built-in templates must reference valid presets, metrics, and interventions."""
+    """All 8 built-in templates must reference valid presets, metrics, and interventions."""
     templates = list_templates()
     ids = [t["id"] for t in templates]
     assert ids == [
@@ -50,6 +50,9 @@ def test_builtin_templates_reference_valid_presets_metrics_and_interventions() -
         "civ_symbols_polarization",
         "civ_connectome_synchrony",
         "civ_roads_corridors",
+        "civ_ruins_renaissance",
+        "civ_neuro_polities_survival",
+        "cultural_division_of_labor",
         "civ_null_sanity_check",
     ]
     presets = load_presets(CONFIGS_DIR)

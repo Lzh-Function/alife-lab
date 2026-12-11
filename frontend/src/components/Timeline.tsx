@@ -11,6 +11,7 @@ interface Props {
   onActiveChange: (active: boolean) => void;
   onFrame: (frame: ReplayFrame) => void;
   onShownTick?: (tick: number | null) => void;
+  seekRequest?: { tick: number; nonce: number } | null;
 }
 
 const PLAY_SPEEDS = [10, 30, 60]; // replayed ticks shown per second (slow / normal / fast)
@@ -18,7 +19,7 @@ const BATCH = 30;
 
 // Timeline: checkpoint / intervention markers, seek by deterministic replay, replay
 // verification and fork-from-any-tick. Never changes the live run's state.
-export function Timeline({ runId, liveTick, active, onActiveChange, onFrame, onShownTick }: Props) {
+export function Timeline({ runId, liveTick, active, onActiveChange, onFrame, onShownTick, seekRequest }: Props) {
   const t = useT();
   const timeline = useQuery({ queryKey: ["timeline", runId], queryFn: () => api.timeline(runId), refetchInterval: 3000 });
   // `tick` is the requested target; `frameInfo.tick` is the state actually on the canvas.
@@ -92,7 +93,15 @@ export function Timeline({ runId, liveTick, active, onActiveChange, onFrame, onS
   useEffect(() => () => window.clearTimeout(pendingSeek.current), []);
 
   useEffect(() => {
-    if (active && tick === null) {
+    if (!seekRequest) return;
+    if (!active) onActiveChange(true);
+    const target = Math.max(min, Math.min(max, seekRequest.tick));
+    void seek(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seekRequest?.nonce]);
+
+  useEffect(() => {
+    if (active && tick === null && !seekRequest) {
       const start = Math.max(min, max);
       void seek(start);
     }
@@ -101,7 +110,7 @@ export function Timeline({ runId, liveTick, active, onActiveChange, onFrame, onS
       setTick(null);
       setFrameInfo(null);
     }
-  }, [active, tick, min, max, seek]);
+  }, [active, tick, min, max, seek, seekRequest]);
 
   // Playback: fetch batches and paint them at a fixed display rate.
   useEffect(() => {

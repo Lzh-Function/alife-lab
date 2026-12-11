@@ -13,6 +13,29 @@ export const FIELD_SUBSTRATES = new Set(["lenia", "flow_lenia", "gray_scott", "p
 /** Non-spatial substrates whose display is a species x time image (rows = species). */
 export const ROW_DISPLAY_SUBSTRATES = new Set(["reaction_network"]);
 
+export interface CampaignInterventionDescriptor {
+  kind: string;
+  labelKey: string;
+  payload: Record<string, unknown>;
+}
+
+/** Safe allow-listed midpoint causal interventions per substrate for Autonomous Research campaigns. */
+export const SUBSTRATE_CAMPAIGN_INTERVENTIONS: Record<string, ReadonlyArray<CampaignInterventionDescriptor>> = {
+  civilization_world: [
+    { kind: "abolish_norms", labelKey: "agent.custom.intervention.abolish_norms", payload: { enabled: false } },
+    { kind: "shuffle_symbols", labelKey: "agent.custom.intervention.shuffle_symbols", payload: {} },
+    { kind: "shuffle_wiring", labelKey: "agent.custom.intervention.shuffle_wiring", payload: { shuffled: true } },
+    { kind: "erase_ruin_inscriptions", labelKey: "agent.custom.intervention.erase_ruin_inscriptions", payload: {} },
+    { kind: "erase_culture", labelKey: "agent.custom.intervention.erase_culture", payload: {} },
+    { kind: "forbid_exchange", labelKey: "agent.custom.intervention.forbid_exchange", payload: { enabled: false } },
+    { kind: "destroy_ruins", labelKey: "agent.custom.intervention.destroy_ruins", payload: {} },
+  ],
+  cultural_world: [
+    { kind: "forbid_exchange", labelKey: "agent.custom.intervention.forbid_exchange", payload: { forbid: true } },
+    { kind: "erase_culture", labelKey: "agent.custom.intervention.erase_culture", payload: {} },
+  ],
+};
+
 /** World size used for display/pointer mapping; non-spatial substrates get a display size. */
 export function displayWorld(substrate: string, experiment: Record<string, unknown>): { width: number; height: number } {
   const world = experiment.world as { width?: number; height?: number; size?: number } | undefined;
@@ -753,6 +776,10 @@ export function setPath(obj: Record<string, unknown>, path: string, value: unkno
 
 /** Population shown for a display frame (alive cells or number of particles). */
 export function framePopulation(frame: Frame): number {
+  if (frame.header.codec === "civ_v1") {
+    const h = frame.header as { population?: number; num_agents?: number };
+    return h.population ?? h.num_agents ?? 0;
+  }
   if (frame.header.codec === "bff_soup") return (frame.header as { programs?: number }).programs ?? 0;
   if (frame.header.codec === "field_u8") {
     const c = (frame.header as { channels?: number }).channels ?? 1;

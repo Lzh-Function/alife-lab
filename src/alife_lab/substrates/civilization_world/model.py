@@ -113,6 +113,14 @@ class CivilizationWorldState:
     food_cap: float = 4.0
     mat_a_cap: float = 3.2
     mat_b_cap: float = 3.2
+    # Display-only visual FX events emitted during the most recent tick (capped at 48, never
+    # read by dynamics or RNG so simulation determinism is unaffected).
+    last_fx: list[dict[str, Any]] = field(default_factory=list, repr=False)
+
+
+def _append_fx(state: CivilizationWorldState, item: dict[str, Any]) -> None:
+    if len(state.last_fx) < 48:
+        state.last_fx.append(item)
 
 
 def norms_enabled(state: CivilizationWorldState, exp: CivilizationWorldExperiment) -> bool:
@@ -332,6 +340,16 @@ def _apply_local_barter(state: CivilizationWorldState, exp: CivilizationWorldExp
             used.add(best_j)
             state.trade_count += 1
             state.trade_volume += 2.0 * lot
+            _append_fx(
+                state,
+                {
+                    "kind": "trade",
+                    "x1": round(float(a.x[i]), 2),
+                    "y1": round(float(a.y[i]), 2),
+                    "x2": round(float(a.x[best_j]), 2),
+                    "y2": round(float(a.y[best_j]), 2),
+                },
+            )
             if (
                 norms_on
                 and symbols_on
@@ -386,6 +404,7 @@ def step_world(
     """Advance ``civilization_world`` by one deterministic tick."""
     next_tick = state.tick + 1
     state.tick = next_tick
+    state.last_fx = []
     w, h = exp.world.width, exp.world.height
     dyn = exp.dynamics
     ecfg = dyn.ecology
@@ -413,6 +432,7 @@ def step_world(
     step_ecology(state.eco, exp, climate, state.rngs["env"])
 
     # 2. Structure decay -> ancient ruins & ruin weathering (runs even when extinct!)
+    prev_ruin_ids = {ru.ruin_id for ru in state.ruins}
     state.next_ruin_id, state.next_event_id = update_structures_and_ruins(
         state.structures,
         state.ruins,
@@ -424,6 +444,12 @@ def step_world(
         state.chronicle,
         state.next_event_id,
     )
+    for ru in state.ruins:
+        if ru.ruin_id not in prev_ruin_ids:
+            _append_fx(
+                state,
+                {"kind": "ruin_collapse", "x": round(float(ru.x), 2), "y": round(float(ru.y), 2)},
+            )
 
     # 3. Post-extinction migrant reseeding onto intact roads and ancient ruins
     if state.agents.n == 0:
@@ -834,6 +860,15 @@ def step_world(
                     )
                 )
                 state.next_struct_id += 1
+                _append_fx(
+                    state,
+                    {
+                        "kind": "build",
+                        "x": round(ax_i, 2),
+                        "y": round(ay_i, 2),
+                        "struct_kind": str(kind),
+                    },
+                )
                 if len(state.structures) >= 3 and state.settlement_logged_era < state.era:
                     state.settlement_logged_era = state.era
                     state.next_event_id = append_chronicle(
@@ -893,7 +928,17 @@ def step_world(
                                 ru.excavations += 1
                                 state.ruin_excavations += 1
                                 excavated = True
-                                if sid not in living_skills_before:
+                                was_rediscovered = sid not in living_skills_before
+                                _append_fx(
+                                    state,
+                                    {
+                                        "kind": "excavate",
+                                        "x": round(float(ru.x), 2),
+                                        "y": round(float(ru.y), 2),
+                                        "rediscovered": was_rediscovered,
+                                    },
+                                )
+                                if was_rediscovered:
                                     living_skills_before.add(sid)
                                     state.ruin_rediscoveries += 1
                                     proc = state.registry.procedures.get(sid)
@@ -991,6 +1036,8 @@ def step_world(
     # 10. Local atomic barter exchange & in-world social norms/emblem dynamics
     _apply_local_barter(state, exp)
     if norms_on or symbols_on:
+        e_pre = a.energy.copy() if norms_on else None
+        sh_pre = a.norms[:, 0].copy() if norms_on else None
         d_trans, d_sanc = step_social_dynamics(
             a.x,
             a.y,
@@ -1006,6 +1053,40 @@ def step_world(
         )
         state.altruistic_transfers += d_trans
         state.sanction_events += d_sanc
+        if e_pre is not None and d_trans > 0:
+            donors = np.flatnonzero((e_pre > 7.5) & (a.energy < e_pre - 1e-9)).tolist()
+            recips = np.flatnonzero(a.energy > e_pre + 1e-9).tolist()
+            if donors and recips:
+                for rj in recips[:12]:
+                    best_di = min(
+                        donors,
+                        key=lambda di: periodic_dist2(
+                            float(a.x[di]), float(a.y[di]), float(a.x[rj]), float(a.y[rj]), w, h
+                        ),
+                    )
+                    _append_fx(
+                        state,
+                        {
+                            "kind": "share",
+                            "x1": round(float(a.x[best_di]), 2),
+                            "y1": round(float(a.y[best_di]), 2),
+                            "x2": round(float(a.x[rj]), 2),
+                            "y2": round(float(a.y[rj]), 2),
+                        },
+                    )
+        if e_pre is not None and sh_pre is not None and d_sanc > 0:
+            targets = np.flatnonzero(
+                (a.energy < e_pre - 1e-9) & (a.norms[:, 0] > sh_pre + 0.02)
+            ).tolist()
+            for sj in targets[:12]:
+                _append_fx(
+                    state,
+                    {
+                        "kind": "sanction",
+                        "x": round(float(a.x[sj]), 2),
+                        "y": round(float(a.y[sj]), 2),
+                    },
+                )
 
     # 11. Metabolism, aging, lifetime REINFORCE update
     a.energy -= dyn.metabolism * climate.metabolism_mult
@@ -1041,6 +1122,15 @@ def step_world(
                         )
         state.next_id += children.n
         state.births += children.n
+        for bk in range(min(6, children.n)):
+            _append_fx(
+                state,
+                {
+                    "kind": "birth",
+                    "x": round(float(children.x[bk]), 2),
+                    "y": round(float(children.y[bk]), 2),
+                },
+            )
         state.agents = CivAgents.concat([a, children])
         a = state.agents
 

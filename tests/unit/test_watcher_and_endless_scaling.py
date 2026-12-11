@@ -128,7 +128,7 @@ def test_watcher_all_six_detectors_cooldown_and_milestone_cap(tmp_path: Path) ->
             assert by_kind["population_collapse"]["severity"] == "warn"
             assert by_kind["population_collapse"]["suggested_template_id"] == "civ_norms_altruism"
             assert by_kind["era_transition"]["suggested_template_id"] == "civ_roads_corridors"
-            assert by_kind["ruin_rediscovery"]["suggested_template_id"] == "civ_roads_corridors"
+            assert by_kind["ruin_rediscovery"]["suggested_template_id"] == "civ_ruins_renaissance"
             assert by_kind["tech_leap"]["suggested_template_id"] == "civ_norms_altruism"
             assert by_kind["polity_shift"]["suggested_template_id"] == "civ_symbols_polarization"
             assert by_kind["metric_anomaly"]["severity"] == "warn"

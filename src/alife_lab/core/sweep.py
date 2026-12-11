@@ -10,7 +10,15 @@ from __future__ import annotations
 import itertools
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from alife_lab.core.hashing import sha256_json
 
@@ -70,6 +78,14 @@ class SweepBody(_Frozen):
     design: Literal["exploratory", "confirmatory"] = "exploratory"
     hypothesis: Annotated[str, Field(max_length=2000)] | None = None
     profile_id: str = "cpu_dev"
+    observation_horizon: Annotated[int, Field(ge=1, le=10_000_000)] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if out.get("observation_horizon") is None:
+            out.pop("observation_horizon", None)
+        return out
 
     @field_validator("seeds")
     @classmethod

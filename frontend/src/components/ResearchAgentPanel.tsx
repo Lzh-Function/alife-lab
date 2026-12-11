@@ -15,10 +15,12 @@ import {
   type ResearchComparisonStats,
   type ResearchDirection,
   type ResearchHypothesisTemplate,
+  type ResearchSeedPair,
   type ResearchTrialInfo,
 } from "../lib/api";
 import { classifyPreset } from "../lib/catalogMeta";
-import { useT } from "../i18n";
+import { SUBSTRATE_CAMPAIGN_INTERVENTIONS } from "../lib/substrates";
+import { useLang, useT } from "../i18n";
 
 type LauncherMode = "template" | "custom";
 
@@ -29,45 +31,25 @@ interface InterventionOption {
   payload: Record<string, unknown>;
 }
 
-const CIV_INTERVENTIONS: ReadonlyArray<InterventionOption> = [
-  { value: "none", labelKey: "agent.custom.intervention.none", kind: null, payload: {} },
-  {
-    value: "abolish_norms",
-    labelKey: "agent.custom.intervention.abolish_norms",
-    kind: "abolish_norms",
-    payload: { enabled: false },
-  },
-  {
-    value: "shuffle_symbols",
-    labelKey: "agent.custom.intervention.shuffle_symbols",
-    kind: "shuffle_symbols",
-    payload: {},
-  },
-  {
-    value: "shuffle_wiring",
-    labelKey: "agent.custom.intervention.shuffle_wiring",
-    kind: "shuffle_wiring",
-    payload: { shuffled: true },
-  },
-  {
-    value: "erase_culture",
-    labelKey: "agent.custom.intervention.erase_culture",
-    kind: "erase_culture",
-    payload: {},
-  },
-  {
-    value: "forbid_exchange",
-    labelKey: "agent.custom.intervention.forbid_exchange",
-    kind: "forbid_exchange",
-    payload: { enabled: false },
-  },
-  {
-    value: "destroy_ruins",
-    labelKey: "agent.custom.intervention.destroy_ruins",
-    kind: "destroy_ruins",
-    payload: {},
-  },
-];
+const NONE_INTERVENTION: InterventionOption = {
+  value: "none",
+  labelKey: "agent.custom.intervention.none",
+  kind: null,
+  payload: {},
+};
+
+function readCampaignParamFromHash(): string | null {
+  try {
+    const hash = window.location.hash || "";
+    const qIdx = hash.indexOf("?");
+    if (qIdx < 0) return null;
+    const params = new URLSearchParams(hash.slice(qIdx + 1));
+    const cid = params.get("campaign");
+    return cid && cid.trim() ? cid.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 function isActiveStatus(status: ResearchCampaignStatus): boolean {
   return status === "queued" || status === "running";
@@ -270,8 +252,217 @@ function ComparisonStatCard({
   );
 }
 
+const SLOPE_COLORS = ["#38bdf8", "#a855f7", "#f59e0b", "#10b981", "#f43f5e", "#eab308", "#ec4899", "#22d3ee"];
+
+function deriveSeedPairs(detail: ResearchCampaignDetail): ResearchSeedPair[] {
+  if (Array.isArray(detail.report?.seed_pairs) && detail.report.seed_pairs.length > 0) {
+    return detail.report.seed_pairs;
+  }
+  const bySeed = new Map<number, { treatment: number | null; control: number | null; intervention: number | null }>();
+  for (const tr of detail.trials) {
+    const entry = bySeed.get(tr.seed) ?? { treatment: null, control: null, intervention: null };
+    if (tr.arm === "treatment") entry.treatment = tr.primary_value;
+    else if (tr.arm === "control") entry.control = tr.primary_value;
+    else if (tr.arm === "intervention") entry.intervention = tr.primary_value;
+    bySeed.set(tr.seed, entry);
+  }
+  return Array.from(bySeed.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([seed, vals]) => ({
+      seed,
+      treatment: vals.treatment,
+      control: vals.control,
+      intervention: vals.intervention,
+      delta: vals.treatment !== null && vals.control !== null ? vals.treatment - vals.control : null,
+      intervention_delta:
+        vals.treatment !== null && vals.intervention !== null ? vals.treatment - vals.intervention : null,
+    }));
+}
+
+function PairedSeedSlopeChart({
+  pairs,
+  pairedCount,
+  missingCount,
+  conservationOk,
+  maxResidual,
+}: {
+  pairs: ResearchSeedPair[];
+  pairedCount: number;
+  missingCount: number;
+  conservationOk: boolean;
+  maxResidual: number | null;
+}) {
+  const t = useT();
+  const tr = (k: string, fb: string) => (t(k) !== k ? t(k) : fb);
+  const hasIntervention = pairs.some((p) => typeof p.intervention === "number" && Number.isFinite(p.intervention));
+  const allVals: number[] = [];
+  for (const p of pairs) {
+    if (typeof p.treatment === "number" && Number.isFinite(p.treatment)) allVals.push(p.treatment);
+    if (typeof p.control === "number" && Number.isFinite(p.control)) allVals.push(p.control);
+    if (typeof p.intervention === "number" && Number.isFinite(p.intervention)) allVals.push(p.intervention);
+  }
+  if (allVals.length === 0) return null;
+
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
+  const span = rawMax - rawMin > 1e-9 ? rawMax - rawMin : Math.max(1, Math.abs(rawMax) * 0.2 || 1);
+  const yMin = rawMin - span * 0.1;
+  const yMax = rawMax + span * 0.1;
+
+  const W = 440;
+  const H = 160;
+  const padL = 52;
+  const padR = 24;
+  const padT = 18;
+  const padB = 28;
+  const plotH = H - padT - padB;
+  const yOf = (v: number) => padT + plotH * (1 - (v - yMin) / Math.max(1e-9, yMax - yMin));
+  const xTreat = padL + 24;
+  const xCtrl = hasIntervention ? (padL + W - padR) * 0.5 : W - padR - 24;
+  const xIntv = W - padR - 24;
+
+  return (
+    <div
+      className="panel"
+      data-testid="agent-slope-chart"
+      style={{
+        margin: "0 0 0.85rem 0",
+        padding: "0.65rem 0.8rem",
+        background: "rgba(15, 23, 42, 0.2)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "0.4rem",
+          marginBottom: "0.45rem",
+        }}
+      >
+        <strong className="small">{tr("agent.slope.title", "シード別の変化（ペア比較グラフ）")}</strong>
+        <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", alignItems: "center" }}>
+          <span className="badge mono" data-testid="agent-paired-count">
+            {tr("agent.slope.paired_count", "ペア比較：{n} シード").replace("{n}", String(pairedCount))}
+          </span>
+          {missingCount > 0 && (
+            <span className="badge badge-control" data-testid="agent-missing-seeds">
+              {tr("agent.slope.missing_seeds", "欠損シード：{n}").replace("{n}", String(missingCount))}
+            </span>
+          )}
+          <span
+            className="badge"
+            data-testid="agent-conservation-gate"
+            style={{
+              background: conservationOk ? "#059669" : "#e11d48",
+              color: "#fff",
+            }}
+            title={`max_residual=${fmtResidual(maxResidual)}`}
+          >
+            {conservationOk
+              ? `✓ ${tr("agent.conservation.ok", "資源バランス正常")}`
+              : `⚠ ${tr("agent.conservation.fail", "資源ズレ検知（昇格保留）")}`}{" "}
+            ({fmtResidual(maxResidual)})
+          </span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        style={{ width: "100%", maxWidth: "560px", height: "auto", display: "block" }}
+        role="img"
+        aria-label={tr("agent.slope.title", "Per-seed paired slope chart")}
+      >
+        {/* Horizontal reference lines */}
+        {[rawMin, (rawMin + rawMax) * 0.5, rawMax].map((tickVal, idx) => {
+          const yy = yOf(tickVal);
+          return (
+            <g key={idx}>
+              <line x1={padL} y1={yy} x2={W - padR} y2={yy} stroke="rgba(148,163,184,0.22)" strokeDasharray="3,3" />
+              <text x={padL - 6} y={yy + 3} textAnchor="end" fontSize="9.5" fill="rgba(148,163,184,0.85)" fontFamily="monospace">
+                {Math.abs(tickVal) >= 100 ? tickVal.toFixed(0) : tickVal.toFixed(2)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Vertical axis guides */}
+        <line x1={xTreat} y1={padT} x2={xTreat} y2={H - padB} stroke="rgba(148,163,184,0.3)" />
+        <line x1={xCtrl} y1={padT} x2={xCtrl} y2={H - padB} stroke="rgba(148,163,184,0.3)" />
+        {hasIntervention && <line x1={xIntv} y1={padT} x2={xIntv} y2={H - padB} stroke="rgba(148,163,184,0.3)" />}
+
+        {/* Per-seed slope segments & dots */}
+        {pairs.map((p, idx) => {
+          const col = SLOPE_COLORS[idx % SLOPE_COLORS.length];
+          const yt = typeof p.treatment === "number" && Number.isFinite(p.treatment) ? yOf(p.treatment) : null;
+          const yc = typeof p.control === "number" && Number.isFinite(p.control) ? yOf(p.control) : null;
+          const yi = typeof p.intervention === "number" && Number.isFinite(p.intervention) ? yOf(p.intervention) : null;
+          return (
+            <g key={p.seed}>
+              {yt !== null && yc !== null && (
+                <line x1={xTreat} y1={yt} x2={xCtrl} y2={yc} stroke={col} strokeWidth="2" strokeOpacity="0.88" />
+              )}
+              {hasIntervention && yc !== null && yi !== null && (
+                <line x1={xCtrl} y1={yc} x2={xIntv} y2={yi} stroke={col} strokeWidth="1.6" strokeDasharray="4,2" strokeOpacity="0.85" />
+              )}
+              {yt !== null && (
+                <circle cx={xTreat} cy={yt} r="4" fill={col}>
+                  <title>{`seed ${p.seed} · ${t("agent.arm.treatment")}: ${p.treatment!.toFixed(3)}`}</title>
+                </circle>
+              )}
+              {yc !== null && (
+                <circle cx={xCtrl} cy={yc} r="4" fill={col}>
+                  <title>{`seed ${p.seed} · ${t("agent.arm.control")}: ${p.control!.toFixed(3)}`}</title>
+                </circle>
+              )}
+              {hasIntervention && yi !== null && (
+                <circle cx={xIntv} cy={yi} r="4" fill={col}>
+                  <title>{`seed ${p.seed} · ${t("agent.arm.intervention")}: ${p.intervention!.toFixed(3)}`}</title>
+                </circle>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Column labels */}
+        <text x={xTreat} y={H - 8} textAnchor="middle" fontSize="10.5" fill="currentColor">
+          {t("agent.arm.treatment")}
+        </text>
+        <text x={xCtrl} y={H - 8} textAnchor="middle" fontSize="10.5" fill="currentColor">
+          {t("agent.arm.control")}
+        </text>
+        {hasIntervention && (
+          <text x={xIntv} y={H - 8} textAnchor="middle" fontSize="10.5" fill="currentColor">
+            {t("agent.arm.intervention")}
+          </text>
+        )}
+      </svg>
+
+      <div className="small mono muted" style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
+        {pairs.map((p, idx) => (
+          <span key={p.seed} style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+            <span
+              style={{
+                display: "inline-block",
+                width: "8px",
+                height: "8px",
+                borderRadius: "50%",
+                background: SLOPE_COLORS[idx % SLOPE_COLORS.length],
+              }}
+            />
+            #{p.seed}
+            {p.delta !== null ? ` (${p.delta >= 0 ? "+" : ""}${p.delta.toFixed(2)})` : ""}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ResearchAgentPanel() {
   const t = useT();
+  const lang = useLang((s) => s.lang);
   const qc = useQueryClient();
 
   const [mode, setMode] = useState<LauncherMode>("template");
@@ -288,9 +479,19 @@ export function ResearchAgentPanel() {
   const [maxWalltime, setMaxWalltime] = useState<number>(180);
   const [includeCausal, setIncludeCausal] = useState<boolean>(true);
 
-  const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(() => readCampaignParamFromHash());
   const [busy, setBusy] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // Sync deep-link ?campaign=<id> on hash changes
+  useEffect(() => {
+    const onHash = () => {
+      const cid = readCampaignParamFromHash();
+      if (cid) setSelectedCampaignId(cid);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const templatesQ = useQuery({
     queryKey: ["research-agent-templates"],
@@ -399,18 +600,45 @@ export function ResearchAgentPanel() {
     }
   }, [availableMetrics, customMetric]);
 
+  // Dynamically build midpoint causal intervention options for the selected substrate
+  const substrateInterventions: InterventionOption[] = useMemo(() => {
+    const slug = treatmentPreset?.substrate ?? "";
+    const out: InterventionOption[] = [NONE_INTERVENTION];
+    const seen = new Set<string>(["none"]);
+    const known = SUBSTRATE_CAMPAIGN_INTERVENTIONS[slug] ?? [];
+    for (const item of known) {
+      if (!seen.has(item.kind)) {
+        seen.add(item.kind);
+        out.push({ value: item.kind, labelKey: item.labelKey, kind: item.kind, payload: item.payload });
+      }
+    }
+    const manifest = substrates.find((s) => s.slug === slug);
+    for (const raw of manifest?.interventions ?? []) {
+      const kind = typeof raw === "string" ? raw : (raw.kind ?? raw.id ?? "");
+      if (!kind || seen.has(kind)) continue;
+      seen.add(kind);
+      const labelKey =
+        typeof raw === "object" && raw.label_key ? raw.label_key : `agent.custom.intervention.${kind}`;
+      out.push({ value: kind, labelKey, kind, payload: {} });
+    }
+    return out;
+  }, [treatmentPreset, substrates]);
+
+  useEffect(() => {
+    if (!substrateInterventions.some((o) => o.value === customIntervention)) {
+      setCustomIntervention("none");
+    }
+  }, [substrateInterventions, customIntervention]);
+
   const activeInterventionOption = useMemo(() => {
     if (mode === "template") {
       return selectedTemplate?.intervention_kind
         ? { kind: selectedTemplate.intervention_kind, payload: selectedTemplate.intervention_payload }
         : { kind: null, payload: {} };
     }
-    if (treatmentPreset?.substrate !== "civilization_world") {
-      return { kind: null, payload: {} };
-    }
-    const found = CIV_INTERVENTIONS.find((o) => o.value === customIntervention);
+    const found = substrateInterventions.find((o) => o.value === customIntervention);
     return found ? { kind: found.kind, payload: found.payload } : { kind: null, payload: {} };
-  }, [mode, selectedTemplate, treatmentPreset, customIntervention]);
+  }, [mode, selectedTemplate, substrateInterventions, customIntervention]);
 
   const hasCausalIntervention = activeInterventionOption.kind !== null;
   const clampedSeedCount = Math.max(2, Math.min(8, Math.round(seedCount) || 2));
@@ -650,7 +878,7 @@ export function ResearchAgentPanel() {
                 ))}
               </select>
             </label>
-            {treatmentPreset?.substrate === "civilization_world" && (
+            {substrateInterventions.length > 1 && (
               <label className="small" style={{ display: "grid", gap: "0.2rem" }}>
                 <span>{t("agent.custom.intervention")}</span>
                 <select
@@ -658,11 +886,14 @@ export function ResearchAgentPanel() {
                   value={customIntervention}
                   onChange={(e) => setCustomIntervention(e.target.value)}
                 >
-                  {CIV_INTERVENTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {t(opt.labelKey as never)}
-                    </option>
-                  ))}
+                  {substrateInterventions.map((opt) => {
+                    const tr = t(opt.labelKey as never);
+                    return (
+                      <option key={opt.value} value={opt.value}>
+                        {tr !== opt.labelKey ? tr : opt.value}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
             )}
@@ -930,6 +1161,35 @@ export function ResearchAgentPanel() {
                 </p>
               )}
 
+              {/* Paired-Seed Slope Chart & Conservation Gate */}
+              {detail.trials.length > 0 && (() => {
+                const pairs = deriveSeedPairs(detail);
+                const pairedCount =
+                  typeof detail.report?.paired_count === "number"
+                    ? detail.report.paired_count
+                    : pairs.filter((p) => p.treatment !== null && p.control !== null).length;
+                const missingCount =
+                  (detail.report?.missing_treatment_seeds?.length ?? 0) +
+                  (detail.report?.missing_control_seeds?.length ?? 0);
+                const effResidual =
+                  typeof detail.report?.max_conservation_residual === "number"
+                    ? detail.report.max_conservation_residual
+                    : maxResidual;
+                const conservationOk =
+                  typeof detail.report?.conservation_ok === "boolean"
+                    ? detail.report.conservation_ok
+                    : effResidual === null || effResidual <= 1e-6;
+                return (
+                  <PairedSeedSlopeChart
+                    pairs={pairs}
+                    pairedCount={pairedCount}
+                    missingCount={missingCount}
+                    conservationOk={conservationOk}
+                    maxResidual={effResidual}
+                  />
+                );
+              })()}
+
               {/* Statistical comparison cards */}
               {(detail.report?.stats?.treatment_vs_control || detail.report?.stats?.treatment_vs_intervention) && (
                 <div style={{ marginBottom: "0.85rem" }} data-testid="agent-stats-cards">
@@ -987,7 +1247,13 @@ export function ResearchAgentPanel() {
                               {t(`agent.arm.${tr.arm}` as never)}
                               {tr.intervention_tick !== null ? ` (@t=${tr.intervention_tick})` : ""}
                             </td>
-                            <td>{tr.status}</td>
+                            <td>
+                              {(() => {
+                                const k = `agent.status.${tr.status}`;
+                                const label = t(k);
+                                return label !== k ? label : tr.status;
+                              })()}
+                            </td>
                             <td>
                               {typeof tr.primary_value === "number" && Number.isFinite(tr.primary_value)
                                 ? tr.primary_value.toFixed(4)
@@ -1007,11 +1273,19 @@ export function ResearchAgentPanel() {
                 </div>
               )}
 
-              {/* Structured Scientific Report */}
-              {detail.report &&
-                (detail.report.observations?.length > 0 ||
-                  detail.report.limitations?.length > 0 ||
-                  detail.report.next_experiment) && (
+              {/* Structured Scientific Report (localized via report_i18n[lang] with graceful fallback) */}
+              {detail.report && (() => {
+                const loc = detail.report.report_i18n?.[lang];
+                const summaryText = loc?.summary ?? "";
+                const observations = loc?.observations?.length ? loc.observations : (detail.report.observations ?? []);
+                const limitations = loc?.limitations?.length ? loc.limitations : (detail.report.limitations ?? []);
+                const nextExperiment = loc?.next_experiment || detail.report.next_experiment || "";
+                if (!summaryText && observations.length === 0 && limitations.length === 0 && !nextExperiment) {
+                  return null;
+                }
+                const summaryLabel =
+                  t("agent.report.summary") !== "agent.report.summary" ? t("agent.report.summary") : "Summary";
+                return (
                   <div
                     data-testid="agent-report"
                     style={{
@@ -1023,13 +1297,24 @@ export function ResearchAgentPanel() {
                   >
                     <h4 style={{ margin: "0 0 0.5rem" }}>{t("agent.report.title")}</h4>
 
-                    {detail.report.observations && detail.report.observations.length > 0 && (
+                    {summaryText && (
+                      <div style={{ marginBottom: "0.55rem" }} data-testid="agent-report-summary">
+                        <div className="small" style={{ fontWeight: 600, marginBottom: "0.2rem" }}>
+                          {summaryLabel}
+                        </div>
+                        <p className="small" style={{ margin: 0 }}>
+                          {summaryText}
+                        </p>
+                      </div>
+                    )}
+
+                    {observations.length > 0 && (
                       <div style={{ marginBottom: "0.55rem" }}>
                         <div className="small" style={{ fontWeight: 600, marginBottom: "0.2rem" }}>
                           {t("agent.report.observations")}
                         </div>
                         <ul className="small" style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                          {detail.report.observations.map((obs, idx) => (
+                          {observations.map((obs, idx) => (
                             <li key={idx}>{obs}</li>
                           ))}
                         </ul>
@@ -1056,31 +1341,32 @@ export function ResearchAgentPanel() {
                       );
                     })()}
 
-                    {detail.report.limitations && detail.report.limitations.length > 0 && (
+                    {limitations.length > 0 && (
                       <div style={{ marginBottom: "0.55rem" }}>
                         <div className="small" style={{ fontWeight: 600, marginBottom: "0.2rem" }}>
                           {t("agent.report.limitations")}
                         </div>
                         <ul className="small muted" style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                          {detail.report.limitations.map((lim, idx) => (
+                          {limitations.map((lim, idx) => (
                             <li key={idx}>{lim}</li>
                           ))}
                         </ul>
                       </div>
                     )}
 
-                    {detail.report.next_experiment && (
+                    {nextExperiment && (
                       <div>
                         <div className="small" style={{ fontWeight: 600, marginBottom: "0.2rem" }}>
                           {t("agent.report.next")}
                         </div>
                         <p className="small" style={{ margin: 0 }}>
-                          {detail.report.next_experiment}
+                          {nextExperiment}
                         </p>
                       </div>
                     )}
                   </div>
-                )}
+                );
+              })()}
             </>
           )}
         </div>

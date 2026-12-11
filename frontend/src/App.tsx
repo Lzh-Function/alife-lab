@@ -24,7 +24,8 @@ const NAV_GROUPS: ReadonlyArray<ReadonlyArray<View>> = [
 ];
 
 function parseHash(): { view: View; runId: string | null; comparisonId: string | null; sweepId: string | null; discoveryId: string | null; anchor: string | null } {
-  const parts = window.location.hash.replace(/^#\/?/, "").split("/");
+  const pathOnly = window.location.hash.replace(/^#\/?/, "").split("?")[0];
+  const parts = pathOnly.split("/");
   const view = VIEWS.find((v) => v === parts[0]) ?? "catalog";
   const runId = parts[1] && /^run_[0-9a-f]{16}$/.test(parts[1]) ? parts[1] : null; // lab, lineage
   const comparisonId = parts[1] && /^cmp_[0-9a-f]{16}$/.test(parts[1]) ? parts[1] : null;
