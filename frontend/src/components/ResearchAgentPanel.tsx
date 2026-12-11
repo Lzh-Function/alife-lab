@@ -1032,7 +1032,16 @@ export function ResearchAgentPanel() {
                     style={{ margin: 0, padding: "0.55rem 0.65rem", cursor: "pointer" }}
                     onClick={() => setSelectedCampaignId(c.id)}
                   >
-                    <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>{c.title}</div>
+                    <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>
+                      {(() => {
+                        if (c.template_id && c.title === c.template_id) {
+                          const key = `agent.tpl.${c.template_id}.title`;
+                          const label = t(key as never);
+                          if (label && label !== key) return label;
+                        }
+                        return c.title;
+                      })()}
+                    </div>
                     <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap", alignItems: "center", marginBottom: "0.3rem" }}>
                       <span className="badge" style={statusBadgeStyle(c.status)}>
                         {t(`agent.status.${c.status}` as never)}
@@ -1108,7 +1117,16 @@ export function ResearchAgentPanel() {
             <>
               <div className="lab-head" style={{ marginBottom: "0.6rem" }}>
                 <div>
-                  <h3 style={{ margin: "0 0 0.25rem" }}>{detail.title}</h3>
+                  <h3 style={{ margin: "0 0 0.25rem" }}>
+                    {(() => {
+                      if (detail.template_id && detail.title === detail.template_id) {
+                        const key = `agent.tpl.${detail.template_id}.title`;
+                        const label = t(key as never);
+                        if (label && label !== key) return label;
+                      }
+                      return detail.title;
+                    })()}
+                  </h3>
                   <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", alignItems: "center" }}>
                     <span className="badge" data-testid="agent-detail-status" style={statusBadgeStyle(detail.status)}>
                       {t(`agent.status.${detail.status}` as never)}

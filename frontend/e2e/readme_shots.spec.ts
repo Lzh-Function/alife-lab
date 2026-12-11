@@ -200,4 +200,67 @@ test.describe("README screenshots", () => {
       await stopServer(server);
     }
   });
+
+  test("capture new showcase worlds and research agent", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    const server = startServer();
+    await waitHealthy();
+    try {
+      // Refresh catalog and guide with latest Japanese copy & 169 presets.
+      await page.goto(`${BASE}/#/catalog`);
+      await page.waitForTimeout(1200);
+      await shot(page, "catalog");
+      await page.goto(`${BASE}/#/guide`);
+      await page.waitForTimeout(1200);
+      await shot(page, "guide");
+
+      // 1. Living Civilization: WebGL2 3D Diorama + 2D Map & Polities/Chronicle panel.
+      await create(page, "civilization_world_polities", "0", 280, undefined, "local_endless");
+      await page.getByTestId("btn-pause").click();
+      await page.waitForTimeout(1200);
+      await view(page, "civ3d");
+      await page.waitForTimeout(2500);
+      await shot(page.getByTestId("civ-3d-diorama"), "civ_diorama_3d");
+
+      await view(page, "2d");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(1500);
+      await shot(page, "civ_map_2d_panel");
+      await stop(page);
+
+      // 2. Cumulative Cultural World (exchange & division of labor).
+      await create(page, "cultural_world_exchange", "0", 180, undefined, "cpu_dev");
+      await page.getByTestId("btn-pause").click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(1200);
+      await shot(page, "cultural_world_lab");
+      await stop(page);
+
+      // 3. Embodied C. elegans (302-neuron connectome + physical body).
+      await create(page, "worm_embodied_crawl", "60", 80, undefined, "cpu_dev");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(2000);
+      await shot(page, "worm_embodied_lab");
+      await stop(page);
+
+      // 4. Autonomous Research Agent (paired-seed slope chart + conservation gate + JA report).
+      await page.goto(`${BASE}/#/research`);
+      await expect(page.getByTestId("research-agent-panel")).toBeVisible({ timeout: 20_000 });
+      await page.getByTestId("agent-tpl-civ_norms_altruism").click();
+      await page.getByTestId("agent-budget-seeds").fill("3");
+      await page.getByTestId("agent-budget-horizon").fill("120");
+      await page.getByTestId("agent-launch-btn").click();
+      await expect(page.getByTestId("agent-detail-status")).toContainText(/完了|Completed/, { timeout: 180_000 });
+      await expect(page.getByTestId("agent-slope-chart")).toBeVisible({ timeout: 15_000 });
+      await page.evaluate(() => {
+        const hdr = document.querySelector("header");
+        if (hdr) hdr.style.position = "static";
+      });
+      await page.getByTestId("agent-campaign-detail").scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1000);
+      await shot(page.getByTestId("agent-campaign-detail"), "research_agent_campaign");
+    } finally {
+      await stopServer(server);
+    }
+  });
 });
