@@ -644,8 +644,8 @@ def evaluate_campaign(
     ]
     ja_obs: list[str] = [
         (
-            f"{paired_count} 組の同じ乱数シードによる比較（{horizon} ステップ時点）："
-            f"試す条件の平均={_fmt(t_mean)}、比べ用の平均={_fmt(c_mean)}、"
+            f"同じ乱数シード {paired_count} 組での比較（{horizon} ステップ時点）："
+            f"試した条件の平均={_fmt(t_mean)}、比較用の平均={_fmt(c_mean)}、"
             f"シードごとの平均差={_fmt(t_vs_c['mean_difference'])}、"
             f"効果の大きさ={_fmt(delta)}、偶然で起きる確率 p={_fmt(p_val)}。"
         )
@@ -663,7 +663,7 @@ def evaluate_campaign(
         ja_obs.append(
             f"途中（{horizon // 2} ステップ）で条件を変えた確認{mode_note_ja}："
             f"変更後の平均={_fmt(t_vs_i['reference_mean'])}、"
-            f"ペア差={_fmt(t_vs_i['mean_difference'])}、"
+            f"同じシードどうしの差={_fmt(t_vs_i['mean_difference'])}、"
             f"効果の大きさ={_fmt(t_vs_i['cliffs_delta'])}、p={_fmt(t_vs_i['p_value'])}"
             f"（{'因果的な裏付けあり' if causal_ok else '十分な変化なし'}）。"
         )
@@ -710,7 +710,7 @@ def evaluate_campaign(
             "over the control world."
         )
         ja_summary = (
-            f"仮説は支持されませんでした（{evidence_level}）：比べ用の世界とのあいだに、"
+            f"仮説は支持されませんでした（{evidence_level}）：比較用の世界とのあいだに、"
             "一貫した差は見られませんでした。"
         )
         en_next = (
@@ -738,7 +738,7 @@ def evaluate_campaign(
             "intervention did not consistently shift the outcome."
         )
         ja_summary = (
-            f"一部のみ確認（{evidence_level}）：比べ用との差は再現しましたが、"
+            f"一部のみ確認（{evidence_level}）：比較用との差は再現しましたが、"
             "途中で条件を変えたときの変化が十分ではありませんでした。"
         )
         en_next = "Try a longer horizon or an alternative intervention to isolate the mechanism."
@@ -750,7 +750,7 @@ def evaluate_campaign(
         )
         ja_summary = (
             f"複数シードで再現を確認しました（{evidence_level}）：資源バランスを保ったまま、"
-            "比べ用の世界との一貫した差が確認できました。"
+            "比較用の世界との一貫した差が確認できました。"
         )
         en_next = "Enable the midpoint intervention arm to test direct causal support."
         ja_next = (
@@ -763,7 +763,7 @@ def evaluate_campaign(
             "intervention confirmed the hypothesis under exact conservation."
         )
         ja_summary = (
-            f"因果的な裏付けまで確認しました（{evidence_level}）：比べ用との再現差と、"
+            f"因果的な裏付けまで確認しました（{evidence_level}）：比較用との再現差と、"
             "途中変更による変化の両方が、資源バランス正常のもとで確認されました。"
         )
         en_next = (

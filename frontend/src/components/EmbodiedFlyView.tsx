@@ -452,7 +452,7 @@ const BODY_LINKS: Record<Exclude<BodyLinkKey, null>, { labelJa: string; labelEn:
   proboscis: {
     labelJa: "口（吻） ↔ MN9（CB0701）",
     labelEn: "Proboscis ↔ MN9 (CB0701)",
-    detailJa: "甘味細胞（sugar_grn）の入力で MN9 が発火して口が伸び、苦味細胞（bitter_grn）で抑えられます。",
+    detailJa: "甘味を感じる細胞の入力で MN9 が反応して口が伸び、苦味を感じる細胞の入力で抑えられます。",
     detailEn: "Sweet taste (sugar_grn) excites MN9 to extend the proboscis; bitter taste (bitter_grn) suppresses it.",
   },
   antennae: {
@@ -462,9 +462,9 @@ const BODY_LINKS: Record<Exclude<BodyLinkKey, null>, { labelJa: string; labelEn:
     detailEn: "Bilateral odor differences steer DNa01/02; antennal touch triggers grooming neuron DNg84.",
   },
   legs: {
-    labelJa: "6本の脚 ↔ DNp09 / DNa01-02 / MDN ＋ 歩行器（CPG）",
+    labelJa: "6本の脚 ↔ DNp09 / DNa01-02 / MDN ＋ 歩行リズム回路（CPG）",
     labelEn: "Six legs ↔ DNp09 / DNa01-02 / MDN + Gait CPG",
-    detailJa: "脳からの前進・旋回・後退指令を受け、手書きの3脚交代歩行器（CPG）とつまずき反射が脚を動かします。",
+    detailJa: "脳からの前進・旋回・後退の合図を受け、3本ずつ交互に踏み出す歩行リズムの仕組み（CPG）とつまずき反射が脚を動かします。",
     detailEn: "Descending commands modulate a hand-crafted tripod CPG and stumble reflex.",
   },
 };

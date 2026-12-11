@@ -2,34 +2,34 @@
 
 ## 目的と原則
 
-Gitはコード・実験プロトコル・設定の履歴を追う。実験で増殖する状態・動画・モデル重み・イベント時系列の保管庫ではない。研究上の再現性は、Git commitと実験manifestおよび独立したArtifactStoreの対応関係で担保する。
+Git はソースコード・実験プロトコル・設定ファイルの履歴を追うための仕組みであり、実験のたびに増え続ける状態ファイル・動画・モデル重み・イベント時系列の保管庫ではありません。研究の再現性は、Git のコミット履歴・実験マニフェスト・独立した ArtifactStore の対応関係によって保ちます。
 
 | 対象 | 管理先 | 代表例 |
 |---|---|---|
-| ソース・仕様・Web GUI・スキーマ・テスト | Git | `.py`, `.ts`, `.tsx`, `.md`, migrations, CI |
-| 科学条件・実験プリセット・実行profile・依存lock | Git | YAML, `uv.lock`, `package-lock.json` |
-| 小さな固定reference fixture・権利を確認した静的素材 | Git（サイズ審査） | baseline JSON/PNG |
-| 再利用する大型の固定データ・重み | DVC / data registry + 外部保存先 | curated dataset, benchmark, reference checkpoint |
-| checkpoint、Zarr/Parquet、大規模ログ・動画・世代系統 | ArtifactStore | run-specific numerical state, MP4 |
-| 実行中DB・WAL、コンパイルキャッシュ、一時ファイル | ローカルruntime | `.alife/`, caches, tmp |
-| トークン、秘密鍵、資格情報、署名URL | OS秘密情報管理 | `.env`, SSH key, remote token |
+| ソースコード・仕様書・Web GUI・スキーマ・テスト | Git | `.py`, `.ts`, `.tsx`, `.md`, マイグレーション, CI |
+| 実験条件・プリセット・実行プロファイル・依存ロック | Git | YAML, `uv.lock`, `package-lock.json` |
+| 小さな固定リファレンスデータ・権利確認済みの静的素材 | Git（サイズを確認） | 基準 JSON / PNG |
+| 再利用する大型の固定データセット・学習済み重み | DVC / データレジストリ + 外部保存先 | 整理済みデータセット, ベンチマーク, 基準チェックポイント |
+| チェックポイント、Zarr / Parquet、大規模ログ・動画・系統履歴 | ArtifactStore | 実行ごとの数値状態, MP4 |
+| 稼働中の DB・WAL、コンパイルキャッシュ、一時ファイル | ローカル実行環境 | `.alife/`, キャッシュ, tmp |
+| トークン、秘密鍵、資格情報、署名付き URL | OS の秘密情報管理 | `.env`, SSH 鍵, リモートトークン |
 
 ## 必須ルール
 
-1. 1 runに永続`run_id`を割り当て、`git_commit`, `git_dirty`, `source_digest`, `spec_digest`, `execution_digest`, `seed`, `backend`, `input_digests`, `artifact_checksums`, `target_capabilities`を残す。
-2. `ExperimentSpec`を科学的正本、`ExecutionProfile`を資源・配置の正本として独立hashで保存。大規模環境向けにworld sizeやpopulationを変更したら、別科学条件・別runとして扱う。
-3. `runs/`, `.alife/`, `data/raw/`, `models/weights/`, `scratch/` 等を`.gitignore`。ログ、動画、checkpoint、稼働SQLiteをcommitしない。
-4. DVCは共有される不変の大容量研究資産にだけ導入。DVCポインタやlockをGitに置き、実体は別ストレージ。個々のrunをすべてDVC管理する必要はない。
-5. Git LFSは安定した少数の大容量配布素材のみに例外使用。ホスティング側の保存・転送課金とファイル上限を都度確認。
-6. ArtifactStoreは `stage → sha256 verify → atomic finalize → manifest/index publish`。部分アップロードや欠損を成功状態にしない。
-7. 重要checkpointは定期的に独立ストレージへバックアップし、空環境へのrestoreを試験する。Gitだけでは実験生成物を復元できない。
-8. `git status --short`と`git diff --cached --stat`を確認し、staged secret scan/大容量ファイルgateを通してからcommitする。既に追跡された機密情報は`.gitignore`では保護されない。
-9. 外部コード・実装・研究素材・学習済み重みのlicenseと出典を記録し、再配布可能なものだけvendorする。
-10. CIの通常ジョブはCPUで完結。共有GPUのself-hosted runnerは未信頼PRや無権限ユーザーに開放しない。
-11. Artifactの削除は`pinned`保護・参照検査・dry-run・明示承認を経る。大規模なGCを黙って実行しない。
-12. dirty working treeから研究runを動かした場合は、安全なsource snapshot digestを保存し、重要な再現実験ではclean commitを推奨する。
+1. 各実験（1 run）に永続的な `run_id` を割り当て、`git_commit`, `git_dirty`, `source_digest`, `spec_digest`, `execution_digest`, `seed`, `backend`, `input_digests`, `artifact_checksums`, `target_capabilities` を記録します。
+2. 科学条件の正本である `ExperimentSpec` と、計算資源や配置の正本である `ExecutionProfile` は、別々のハッシュとして保存します。大規模環境に合わせて世界の広さや個体数を変えた場合は、別の科学条件・別の実験として扱います。
+3. `runs/`, `.alife/`, `data/raw/`, `models/weights/`, `scratch/` などは `.gitignore` に登録し、ログ・動画・チェックポイント・稼働中の SQLite ファイルはコミットしません。
+4. DVC は、環境をまたいで共有する不変の大容量研究資産にだけ導入します。Git には DVC ポインタとロックファイルのみを置き、実体は外部ストレージに保存します。個々の実験結果をすべて DVC 管理する必要はありません。
+5. Git LFS は、更新頻度が低く少数の大容量配布素材に限って例外的に利用します。ホスティング側の保存・転送課金と容量上限を事前に確認します。
+6. ArtifactStore への書き込みは `stage → sha256 verify → atomic finalize → manifest/index publish` の手順を踏み、途中失敗や欠損したファイルを完了扱いしません。
+7. 重要なチェックポイントは定期的に独立ストレージへバックアップし、空の環境へ復元できることを試験します。Git のコミットだけでは実験生成物を復元できません。
+8. コミット前に `git status --short` と `git diff --cached --stat` を確認し、機密情報や想定外の大容量ファイルが含まれていないか点検します。一度 Git に追跡された機密情報は、あとから `.gitignore` に追加しても保護されません。
+9. 外部コード・実装・研究素材・学習済み重みを取り込む際はライセンスと出典を記録し、再配布可能なものだけを同梱します。
+10. CI の通常ジョブは CPU のみで完結させます。共有 GPU の self-hosted runner は、未信頼の PR や権限のないユーザーには開放しません。
+11. 成果物の削除は、`pinned` 保護・参照チェック・ドライラン・明示的な承認を経て行います。大規模な一括削除を無断で実行しません。
+12. 未コミット変更がある作業ツリーから実験を動かした場合は、安全なソーススナップショットのダイジェストを記録します。重要な再現実験はクリーンなコミットから実行することを推奨します。
 
-## 実験manifestの最低限の論理形
+## 実験マニフェストの最小構成例
 
 ```json
 {
@@ -42,16 +42,16 @@ Gitはコード・実験プロトコル・設定の履歴を追う。実験で�
 }
 ```
 
-このJSONは論理スキーマ例であり、`<...>`は実値で置き換える。secretや一時的な署名URLを保存しない。
+上記 JSON は論理スキーマの例であり、`<...>` は実際の値に置き換えます。秘密情報や一時的な署名付き URL は保存しません。
 
-## ローカル・研究用GPU・クラスタ間の移行
+## ローカル・研究用 GPU・クラスタ間の移行
 
-- 実行先は`local_interactive`, `remote_compute`, `multi_gpu`, `cluster_batch`などのロールで表現する。容量値やGPU型番をロール名に埋め込まない。
-- リモート実行前にprobeと権限・必要backend・入力hash・source digestを照合する。リモートで無条件の`git pull main`をしない。
-- ControllerのみがメタDBを書き込み、workerはheartbeat/成果物と署名済みメッセージで通信する。Controllerから認証済み経路で回収する。
-- batch環境はlive pauseができる前提を置かず、対応する基質はcheckpoint-and-exit/requeueを使う。
-- 同一科学条件のハードウェア移行は`bitwise`/`numerically_close`/`statistically_consistent`を適切に選択して比較する。
-- 未確認のGPU speed-up/VRAM余裕/スケジューラ待ち時間/課金予測を事実として表示しない。
+- 実行先は `local_interactive`, `remote_compute`, `multi_gpu`, `cluster_batch` のような役割（ロール）で表現し、VRAM 容量や GPU 型番をロール名に埋め込みません。
+- リモート実行の前に、環境プローブ・権限・必要なバックエンド・入力ハッシュ・ソースダイジェストを照合します。リモート側で無条件の `git pull main` は行いません。
+- メタ情報 DB へ書き込めるのはコントローラのみとし、ワーカーはハートビートや成果物、署名付きメッセージを通じて通信します。成果物はコントローラから認証済み経路で回収します。
+- バッチ実行環境ではライブの一時停止ができる前提を置かず、対応する世界では「チェックポイント保存して終了 → 再投入」の仕組みを使います。
+- 同じ科学条件を異なるハードウェアへ移行したときは、性質に応じて `bitwise` / `numerically_close` / `statistically_consistent` を選んで一致を確認します。
+- 実測していない GPU 高速化倍率・VRAM 余裕・スケジューラ待ち時間・課金見積もりを事実のように表示しません。
 
 ## 公式ドキュメント
 

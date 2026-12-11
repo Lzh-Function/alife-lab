@@ -157,7 +157,7 @@ describe("UI copy cleanliness", () => {
 
   it("contains zero stiff spec jargon or raw variable leaks in Japanese dictionary and guide content", () => {
     const stiffJaRegex =
-      /intact フラグ|次数保存シャッフル|陰性対照|負対照|外部記憶オブジェクト|非同期に習得|非同期学習|条件アーム|因果介入アーム|帰無対照|偽陽性ガード|検証ホライズン|有界メモリ|保存則元帳|外発スコア|teacher_id|obs_fraction|bin_ms|noise_sd|skill_energy_cost|alignment_weight|sig1_alarm|f_poi|cc_abs|w_syn|bff_noheads|脊髄\s*VNC|脊髄（VNC）/;
+      /intact フラグ|次数保存シャッフル|陰性対照|負対照|外部記憶オブジェクト|非同期に習得|非同期学習|条件アーム|因果介入アーム|帰無対照|偽陽性ガード|検証ホライズン|有界メモリ|保存則元帳|外発スコア|昇格ブロック|sugar_grn|bitter_grn|cupy \/ jax_cuda|teacher_id|obs_fraction|bin_ms|noise_sd|skill_energy_cost|alignment_weight|sig1_alarm|f_poi|cc_abs|w_syn|bff_noheads|脊髄\s*VNC|脊髄（VNC）/;
     const hits: string[] = [];
     const check = (label: string, text: string) => {
       const m = stiffJaRegex.exec(text);

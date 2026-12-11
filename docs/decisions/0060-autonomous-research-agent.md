@@ -19,8 +19,8 @@
      - 各トライアルの数値実行は `asyncio.to_thread` でイベントループをブロックせずに実行し、SQLite 書き込みはコントローラのメイン非同期ループのみが行う（単一ライター原則）。
      - コントローラ再起動時に残留していた `queued`/`running` キャンペーンは安全に `cancelled`（`controller_restart`）へ遷移させ、部分的な偽判定を公開しない。
   3. **厳格な予算上限と安全停止:**
-     - シード数（2〜12）、水平線 tick 数（20〜2000）、壁時計時間上限（`max_walltime_seconds <= 1800`）、総試行回数上限（`max_runs <= 36`）を事前検証する。
-     - 試行間およびステップ実行中にキャンセルフラグと壁時計期限を監視し、上限超過時は例外クラッシュせず `status = "budget_exceeded"` として安全停止する。
+     - シード数（2〜12）、観察期間（20〜2000 ステップ）、実行時間の上限（`max_walltime_seconds <= 1800`）、総試行回数の上限（`max_runs <= 36`）を事前に検証します。
+     - 試行の間およびステップ実行中にキャンセル要求と制限時間を監視し、上限を超えた場合はクラッシュせず `status = "budget_exceeded"` として安全に停止します。
   4. **統計評価・証拠レベル（E1–E3）・チェリーピッキング防止（`discoveries.py`）:**
      - `alife_lab.analysis.stats.compare`（パーミュテーション検定、Cliff's delta、パーセンタイルブートストラップ 95% CI）を用いて Treatment vs Control および Treatment vs Midpoint-Intervention を評価する。
      - 判定規則：
@@ -28,7 +28,7 @@
        - 対照比較のみ通過（介入アームなし） → `verdict = "validated"`, `evidence_level = "E2"`。
        - 対照比較＋中間因果介入アームの両方が通過 → `verdict = "validated"`, `evidence_level = "E3"`。
        - 対照比較は通過したが中間因果介入が仮説方向を支持しない場合 → `verdict = "inconclusive"`, `evidence_level = "E2"`。
-     - `DiscoveryService.register_research_campaign` により、**検証成功（`validated`）だけでなく棄却（`rejected`）・判定保留（`inconclusive`）も必ず `DiscoveryLedger` へ自動登録**し、プロベナンスアンカー Run（`runs(id)` 外部キー整合＋`manifest.json` 永続化）と構造化レポート（Observations / Hypothesis / Limitations / Next Experiment）を残す。
+     - `DiscoveryService.register_research_campaign` により、**検証成功（`validated`）だけでなく棄却（`rejected`）・判定保留（`inconclusive`）も必ず `DiscoveryLedger` へ自動登録**し、来歴記録用のアンカー実行（`runs(id)` 外部キー整合＋`manifest.json` 永続化）と構造化レポート（観察結果 / 仮説 / 限界 / 次の実験）を残します。
   5. **REST API エンドポイント（`src/alife_lab/api/app.py`）:**
      - `GET /api/v1/research-agent/templates`
      - `GET /api/v1/research-agent/campaigns`

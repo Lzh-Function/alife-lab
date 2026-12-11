@@ -362,7 +362,7 @@ function PairedSeedSlopeChart({
           >
             {conservationOk
               ? `✓ ${tr("agent.conservation.ok", "資源バランス正常")}`
-              : `⚠ ${tr("agent.conservation.fail", "資源ズレ検知（昇格保留）")}`}{" "}
+              : `⚠ ${tr("agent.conservation.fail", "資源バランスにズレが見つかったため判定を保留")}`}{" "}
             ({fmtResidual(maxResidual)})
           </span>
         </div>

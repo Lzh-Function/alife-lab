@@ -106,7 +106,7 @@ export function GuidePage({ anchor }: { anchor: string | null }) {
           <div className="panel">
             <h3>どの世界から始める？</h3>
             <p>
-              ★ の少ないものから試すのがおすすめです。まずは <a href="#/guide/conway">ライフゲーム</a> のグライダーで「1 tick 進める」や「ブラシ」に慣れ、次に{" "}
+              ★ の少ないものから試すのがおすすめです。まずは <a href="#/guide/conway">ライフゲーム</a> のグライダーで「1ステップ進める」や「ブラシ」に慣れ、次に{" "}
               <a href="#/guide/boids">Boids</a> や <a href="#/guide/gray_scott">Gray–Scott</a> で「比較用の実験と並べて比べる」体験を試してみてください。
             </p>
           </div>
