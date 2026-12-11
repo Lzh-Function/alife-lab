@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Local-first, browser-operated artificial-life research platform"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
-license = { text = "Proprietary (undecided)" }
+license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.120",
     "uvicorn[standard]>=0.38",
